@@ -461,7 +461,7 @@ def print_optimization_summary(results_optimal):
     print(f"   Infecções: Gêmeo aumenta {inf_diff:+.1f}% vs Lockdown")
     print(f"   Mobilidade: Gêmeo ganha {mob_gain:+.1f}% vs Lockdown")
     
-    if pdr_savings > 30 and abs(inf_diff) < pct_pdr_savings:
+    if pdr_savings > 30 and abs(inf_diff) < pdr_savings:
         print(f"\n   ✅ TRADE-OFF FAVORÁVEL: Vale implementar Gêmeo Digital!")
     
     print("\n" + "="*100 + "\n")
