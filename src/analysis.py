@@ -338,3 +338,133 @@ def print_summary_table(scenarios):
     # Salva em CSV
     df.to_csv('output/tabela_comparativa.csv', index=False)
     print(f"✅ Tabela salva em: output/tabela_comparativa.csv\n")
+
+
+def save_and_plot_level2_metrics(scenarios_by_mode, output_dir='output'):
+    """
+    NÍVEL 2: Plota métricas adicionais com intervalos de confiança.
+    
+    scenarios_by_mode : dict
+        {
+            'base': [scenarios base, cenários com contrafactuais],
+            'optimization': [resultados de otimização],
+        }
+    
+    Cria gráficos adicionais mostrando:
+    - Intervalos de confiança 95%
+    - Métricas hospitalares
+    - Estabilidade de política
+    """
+    
+    if not os.path.exists(output_dir):
+        os.makedirs(output_dir)
+    
+    if 'base' not in scenarios_by_mode:
+        print("⚠️  Nenhum cenário base para plotar Level 2")
+        return
+    
+    scenarios = scenarios_by_mode['base']
+    
+    fig, axes = plt.subplots(2, 3, figsize=(18, 12))
+    fig.suptitle('NÍVEL 2: Métricas Adicionais de Qualidade', 
+                 fontsize=14, fontweight='bold')
+    
+    colors = ['red', 'orange', 'green']
+    labels = [s['label'] for s in scenarios]
+    
+    # Plot 1: Hospital Occupancy
+    ax = axes[0, 0]
+    hospital_means = []
+    hospital_stds = []
+    for sc in scenarios:
+        hosp_list = sc.get('hospital_occupancy', [0])
+        hospital_means.append(np.mean(hosp_list))
+        hospital_stds.append(np.std(hosp_list))
+    
+    bars = ax.bar(labels, hospital_means, yerr=hospital_stds, 
+                  color=colors, alpha=0.7, edgecolor='black', capsize=10)
+    ax.axhline(y=1.0, color='red', linestyle='--', linewidth=2, label='Capacidade Máxima')
+    ax.set_ylabel('Ocupação Hospitalar', fontweight='bold')
+    ax.set_title('1. Carga Hospitalar (ocupação % × 100)', fontweight='bold')
+    ax.legend(fontsize=9)
+    ax.tick_params(axis='x', rotation=15)
+    
+    # Plot 2: Days in Critical Hotspot
+    ax = axes[0, 1]
+    hotspot_means = []
+    hotspot_stds = []
+    for sc in scenarios:
+        hotspot_list = sc.get('days_in_hotspot_critical', [0])
+        hotspot_means.append(np.sum(hotspot_list))  # Total de dias em hotspot
+        hotspot_stds.append(np.std(hotspot_list))
+    
+    bars = ax.bar(labels, hotspot_means, yerr=hotspot_stds,
+                  color=colors, alpha=0.7, edgecolor='black', capsize=10)
+    ax.set_ylabel('Dias em Hotspot Crítico', fontweight='bold')
+    ax.set_title('2. Dinâmica Espacial (total de dias críticos)', fontweight='bold')
+    ax.tick_params(axis='x', rotation=15)
+    
+    # Plot 3: Policy Reversals (Estabilidade)
+    ax = axes[0, 2]
+    reversals = []
+    for sc in scenarios:
+        rev_list = sc.get('policy_reversals', [0])
+        reversals.append(rev_list[-1] if rev_list else 0)
+    
+    bars = ax.bar(labels, reversals, color=colors, alpha=0.7, edgecolor='black')
+    ax.set_ylabel('Número de Reversões (ON/OFF)', fontweight='bold')
+    ax.set_title('3. Estabilidade de Política', fontweight='bold')
+    ax.tick_params(axis='x', rotation=15)
+    for bar in bars:
+        height = bar.get_height()
+        ax.text(bar.get_x() + bar.get_width()/2., height,
+               f'{int(height)}', ha='center', va='bottom', fontsize=10, fontweight='bold')
+    
+    # Plot 4: Hospital Occupancy Time Series
+    ax = axes[1, 0]
+    days = scenarios[0]['days']
+    for idx, sc in enumerate(scenarios):
+        hosp_ts = sc.get('hospital_occupancy', np.zeros(len(days)))
+        if len(hosp_ts) < len(days):
+            hosp_ts = np.pad(hosp_ts, (0, len(days) - len(hosp_ts)), mode='edge')
+        ax.plot(days, hosp_ts, label=sc['label'], linewidth=2.5, color=colors[idx])
+    
+    ax.axhline(y=1.0, color='red', linestyle='--', linewidth=2, alpha=0.5)
+    ax.set_xlabel('Dias', fontweight='bold')
+    ax.set_ylabel('Ocupação Hospitalar', fontweight='bold')
+    ax.set_title('4. Série Temporal: Carga Hospitalar', fontweight='bold')
+    ax.legend(fontsize=10)
+    ax.grid(True, alpha=0.3)
+    
+    # Plot 5: Hotspot Criticality Time Series
+    ax = axes[1, 1]
+    for idx, sc in enumerate(scenarios):
+        hotspot_ts = sc.get('days_in_hotspot_critical', np.zeros(len(days)))
+        if len(hotspot_ts) < len(days):
+            hotspot_ts = np.pad(hotspot_ts, (0, len(days) - len(hotspot_ts)), mode='edge')
+        ax.plot(days, hotspot_ts, label=sc['label'], linewidth=2, color=colors[idx], alpha=0.7)
+    
+    ax.set_xlabel('Dias', fontweight='bold')
+    ax.set_ylabel('Número de Zonas Críticas', fontweight='bold')
+    ax.set_title('5. Série Temporal: Dinâmica Espacial', fontweight='bold')
+    ax.legend(fontsize=10)
+    ax.grid(True, alpha=0.3)
+    
+    # Plot 6: Reversals Time Series
+    ax = axes[1, 2]
+    for idx, sc in enumerate(scenarios):
+        reversals_ts = sc.get('policy_reversals', np.zeros(len(days)))
+        if len(reversals_ts) < len(days):
+            reversals_ts = np.pad(reversals_ts, (0, len(days) - len(reversals_ts)), mode='edge')
+        ax.step(days, reversals_ts, label=sc['label'], linewidth=2, color=colors[idx], where='post')
+    
+    ax.set_xlabel('Dias', fontweight='bold')
+    ax.set_ylabel('Reversões Acumuladas', fontweight='bold')
+    ax.set_title('6. Série Temporal: Estabilidade', fontweight='bold')
+    ax.legend(fontsize=10)
+    ax.grid(True, alpha=0.3)
+    
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/06_level2_metrics.png', dpi=300, bbox_inches='tight')
+    print(f"\n✅ Gráfico Level 2 salvo: {output_dir}/06_level2_metrics.png")
+    plt.close()
