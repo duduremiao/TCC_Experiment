@@ -1,0 +1,5 @@
+covasim
+numpy
+pandas
+matplotlib
+scipy

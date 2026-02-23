@@ -1,0 +1,5 @@
+#ignor a pasta venv/ e a pasta /output/
+venv/   
+output/
+#adicione ao gitignore todo o conteudo da pasta /__pycache__
+__pycache__/
