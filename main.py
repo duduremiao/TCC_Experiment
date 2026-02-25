@@ -150,7 +150,8 @@ def main(run_sensitivity=False, run_level2=False, run_level3=False):
         
         print("   Otimizando parâmetros epidemiológicos β, σ, γ...")
         calibrator.calibrate(
-            initial_params=[0.016, 0.196, 0.1],
+            # objective_function espera durações (dias) para latência e infecção
+            initial_params=[0.016, 5.1, 10.0],
             method='Nelder-Mead'
         )
         

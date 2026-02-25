@@ -87,7 +87,8 @@ def save_and_plot(scenarios, output_dir='output'):
 
     # 7. Heatmap Espacial (se disponível)
     if scenarios[2].get('sample_zone_history') is not None:
-        ax7 = fig.add_subplot(gs[3, :])
+        # Linha dedicada para evitar sobreposição com gráficos de mobilidade
+        ax7 = fig.add_subplot(gs[4, :])
         zone_hist = scenarios[2]['sample_zone_history']
         im = ax7.imshow(zone_hist, aspect='auto', cmap='RdYlGn_r', interpolation='nearest')
         ax7.set_title("8. Dinâmica Espacial (Gêmeo Digital - Exemplo de Amostra)", fontsize=12, fontweight='bold')

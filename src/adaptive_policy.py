@@ -336,8 +336,9 @@ class PolicyComparison:
             else:
                 raise ValueError(f"Policy unknown: {policy_type}")
             
-            # Efeito de quarentena em beta
-            quarantine_effect = 0.5 if quarantine_mask.sum() > 0 else 1.0
+            # Efeito proporcional da quarentena: mais pessoas isoladas => menor transmissão
+            quarantine_share = quarantine_mask.sum() / self.pop_size
+            quarantine_effect = np.clip(1.0 - 0.8 * quarantine_share, 0.2, 1.0)
             beta_effective = beta * quarantine_effect
             
             # SEIR - infecção

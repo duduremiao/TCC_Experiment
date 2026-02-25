@@ -88,6 +88,7 @@ def run_scenario(policy_name, label, seed=SEED, risk_threshold=None, capacity_li
         'hospital_occupancy': policy_run.history['hospital_occupancy'],
         'days_in_hotspot_critical': policy_run.history['days_in_hotspot_critical'],
         'policy_reversals': policy_run.history['policy_reversals'][-1] if policy_run.history['policy_reversals'] else 0,
+        'policy_reversals_ts': policy_run.history['policy_reversals'],
     }
 
 def run_monte_carlo(policy_name, label, n_runs=10, risk_threshold=None, capacity_limit=None):
@@ -116,6 +117,9 @@ def run_monte_carlo(policy_name, label, n_runs=10, risk_threshold=None, capacity
     all_cases = []
     all_pdr_ts = []
     all_mobility_ts = []  # ← NOVO
+    all_hospital_ts = []
+    all_hotspot_ts = []
+    all_reversals_ts = []
     total_inf = []
     total_pdr = []
     total_mobility = []  # ← NOVO
@@ -133,6 +137,9 @@ def run_monte_carlo(policy_name, label, n_runs=10, risk_threshold=None, capacity
         all_cases.append(res['active_cases'])
         all_pdr_ts.append(res['pdr_ts'])
         all_mobility_ts.append(res['mobility_ts'])  # ← NOVO
+        all_hospital_ts.append(res['hospital_occupancy'])
+        all_hotspot_ts.append(res['days_in_hotspot_critical'])
+        all_reversals_ts.append(res['policy_reversals_ts'])
         total_inf.append(res['cumulative_infections'])
         total_pdr.append(res['pdr_total'])
         total_mobility.append(res['mobility_total'])  # ← NOVO
@@ -153,5 +160,8 @@ def run_monte_carlo(policy_name, label, n_runs=10, risk_threshold=None, capacity
         'mean_mobility_total': np.mean(total_mobility),  # ← NOVO
         'mean_data_edge': np.mean(data_edge),
         'mean_data_cloud': np.mean(data_cloud),
+        'hospital_occupancy': np.mean(all_hospital_ts, axis=0).tolist(),
+        'days_in_hotspot_critical': np.mean(all_hotspot_ts, axis=0).tolist(),
+        'policy_reversals': np.mean(all_reversals_ts, axis=0).tolist(),
         'sample_zone_history': last_zone_history,
     }

@@ -170,10 +170,15 @@ class EpidemiologicalCalibration:
         float : erro total (a minimizar)
         """
         
+        # params = [beta, latent_days, infectious_days]
         beta, sigma_rate, gamma_rate = params
-        
-        # Constraints: parâmetros devem ser positivos e razoáveis
-        if beta <= 0 or beta > 0.05 or sigma_rate <= 0 or gamma_rate <= 0:
+
+        # Constraints: parâmetros devem ser positivos e em faixas epidemiológicas plausíveis
+        if (
+            beta <= 0 or beta > 0.05 or
+            sigma_rate < 1.0 or sigma_rate > 14.0 or
+            gamma_rate < 1.0 or gamma_rate > 30.0
+        ):
             return 1e10  # Penalidade por fora do range
         
         # Simula

@@ -214,6 +214,8 @@ class DigitalTwinPolicy(cv.Intervention):
         # ← NOVO: Sazonalidade diminui baseline (inverno = mais pessoas em casa)
         baseline_adjusted = BASELINE_MOBILITY * self.seasonality_factor
         daily_mobility = baseline_adjusted - mobility_loss_isolation - mobility_loss_regional
+        # Mobilidade é uma proxy de qualidade de vida e não deve ser negativa
+        daily_mobility = max(0.0, daily_mobility)
         
         self.mobility_accumulated += daily_mobility
         self.history['mobility'].append(daily_mobility)

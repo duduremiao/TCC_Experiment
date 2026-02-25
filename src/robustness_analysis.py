@@ -350,7 +350,8 @@ class RobustnessTest:
         ax.set_ylabel('Coeficiente Gini', fontweight='bold')
         ax.set_title('3. Desigualdade em Óbitos', fontweight='bold')
         ax.grid(True, alpha=0.3)
-        ax.set_ylim(0, 0.5)
+        max_gini_death = float(df_robustness['gini_death'].max())
+        ax.set_ylim(0, max(0.5, max_gini_death * 1.1))
         
         # Plot 4: Taxa de Quarentena
         ax = axes[1, 0]
