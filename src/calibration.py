@@ -1,486 +1,621 @@
 """
 Calibração com Dados Reais — Nível 3
 
-Ajusta parâmetros epidemiológicos (β, σ, γ) contra série histórica real.
-Usa otimização para minimizar erro entre simulação e dados observados.
+Ajusta parâmetros epidemiológicos (β, σ, γ) contra série histórica real
+de São Leopoldo/RS (Brasil.io).
 
-Suporta:
-1. Carregar série histórica de infecções/mortes reais
-2. Ajustar parâmetros via optimization (scipy.optimize)
-3. Validação em período holdout separado (treino/teste)
-4. Análise de sensibilidade de parâmetros calibrados
+Exporta beta calibrado para uso no Covasim (simulation.py).
+
+Fluxo:
+    1. Carrega CSV preparado por prepare_data.py
+    2. Ajusta beta, sigma, gamma via Nelder-Mead
+    3. Valida em período holdout (treino/teste)
+    4. Exporta params para Covasim via get_covasim_beta()
 """
 
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 import matplotlib.pyplot as plt
-from functools import lru_cache
+import os
+
+
+# ===== PARÂMETROS PADRÃO DO COVASIM =====
+COVASIM_DEFAULTS = {
+    'beta': 0.016,
+    'sigma': 1 / 5.1,   # 1/período_latência
+    'gamma': 1 / 10.0,  # 1/período_infeccioso
+}
+
+# Faixas plausíveis para COVID-19 (usadas como constraints)
+PARAM_BOUNDS = {
+    'beta':      (0.005, 0.050),
+    'sigma_days': (2.0, 14.0),   # período latência em dias
+    'gamma_days': (3.0, 21.0),   # período infeccioso em dias
+}
 
 
 class EpidemiologicalCalibration:
     """
-    Classe para calibração de parâmetros epidemiológicos.
-    
-    Parâmetros padrão (Covasim):
-    - beta: 0.016 (transmissibilidade)
-    - sigma: 1/5.1 = 0.196 (taxa latência)
-    - gamma: 1/10 = 0.1 (taxa recuperação)
+    Calibração de parâmetros epidemiológicos com dados reais.
+
+    Parâmetros:
+    -----------
+    real_data_csv : str, optional
+        Caminho para CSV com colunas: day, daily_cases, cumulative_cases
+        (produzido por prepare_data.py)
+        Se None, usa dados sintéticos para demonstração.
+
+    train_end_day : int
+        Dia final do período de treino (exclusive).
+        Padrão: 250 (primeiros ~8 meses)
+
+    test_start_day : int
+        Dia inicial do período de validação holdout.
+        Padrão: 251
+
+    pop_size : int
+        Tamanho da população real da cidade calibrada.
+        Padrão: 229000 (São Leopoldo/RS — IBGE)
     """
-    
-    def __init__(self, real_data_csv=None, train_end_day=250, test_start_day=251):
-        """
-        Inicializa calibração.
-        
-        Parâmetros:
-        -----------
-        real_data_csv : str, optional
-            Caminho para CSV com colunas: day, cases, deaths (acumulado)
-        
-        train_end_day : int
-            Dia final do período de treino (antes deste)
-        
-        test_start_day : int
-            Dia inicial do período de teste (holdout)
-        """
-        
+
+    def __init__(
+        self,
+        real_data_csv=None,
+        train_end_day=250,
+        test_start_day=251,
+        pop_size=229000
+    ):
         self.train_end_day = train_end_day
         self.test_start_day = test_start_day
-        
-        # Parâmetros padrão do Covasim
-        self.params_default = {
-            'beta': 0.016,
-            'sigma': 1/5.1,
-            'gamma': 1/10,
-        }
-        
+        self.pop_size = pop_size
+
+        # Parâmetros iniciais (Covasim padrão)
+        self.params_default = COVASIM_DEFAULTS.copy()
         self.params_calibrated = self.params_default.copy()
-        self.fit_history = None
-        
-        # Carregar dados
-        if real_data_csv:
-            self.data_real = pd.read_csv(real_data_csv)
+        self.calibration_done = False
+        self.fit_result = None
+
+        # Carregar ou gerar dados
+        if real_data_csv and os.path.exists(real_data_csv):
+            self.data_real = self._load_real_data(real_data_csv)
+            self.data_source = f"Real ({real_data_csv})"
         else:
-            # Dados sintéticos para demonstração
+            if real_data_csv:
+                print(f"  AVISO: {real_data_csv} não encontrado. Usando dados sintéticos.")
             self.data_real = self._generate_synthetic_data()
-    
-    def _generate_synthetic_data(self, n_days=365, peak_day=100, peak_cases=8000):
-        """
-        Gera série sintética realista (COVID-like) para demonstração.
-        
-        Parâmetros:
-        -----------
-        n_days : int
-            Duração da série
-        
-        peak_day : int
-            Dia de pico de infecções
-        
-        peak_cases : int
-            Número máximo de infecções por dia
-        """
-        
-        # Função logística com pico em peak_day
+            self.data_source = "Sintético"
+
+        print(f"\n  Fonte de dados: {self.data_source}")
+        print(f"  Dias disponíveis: {len(self.data_real)}")
+        print(f"  Período treino:   dias 0 a {train_end_day}")
+        print(f"  Período holdout:  dias {test_start_day} a {len(self.data_real)-1}")
+        print(f"  Pop. calibração:  {pop_size:,}")
+
+    # =========================================================
+    # CARREGAMENTO DE DADOS
+    # =========================================================
+
+    def _load_real_data(self, csv_path):
+        """Carrega CSV preparado por prepare_data.py."""
+
+        df = pd.read_csv(csv_path)
+
+        # Verificar colunas obrigatórias
+        required = ['day', 'daily_cases', 'cumulative_cases']
+        missing = [c for c in required if c not in df.columns]
+        if missing:
+            raise ValueError(
+                f"CSV faltando colunas: {missing}. "
+                f"Execute prepare_data.py primeiro."
+            )
+
+        # Garantir tipos corretos
+        df['day'] = df['day'].astype(int)
+        df['daily_cases'] = df['daily_cases'].astype(float)
+        df['cumulative_cases'] = df['cumulative_cases'].astype(float)
+
+        # Remover dias com zeros no início (antes do primeiro caso)
+        first_case = df[df['cumulative_cases'] > 0].index.min()
+        if first_case > 0:
+            df = df.iloc[first_case:].reset_index(drop=True)
+            df['day'] = range(len(df))
+
+        return df
+
+    def _generate_synthetic_data(self, n_days=365, peak_day=100):
+        """Gera série sintética COVID-like para demonstração."""
+
         days = np.arange(n_days)
-        
-        # Curva de infecções (estilo SEIR com pico)
-        daily_cases = peak_cases * np.exp(-(days - peak_day)**2 / (2 * 30**2))
-        
-        # Adiciona ruído realista
-        daily_cases += np.random.normal(0, peak_cases * 0.05, n_days)
-        daily_cases = np.maximum(daily_cases, 0)  # Não-negativos
-        
-        # Casos acumulados
-        cumulative_cases = np.cumsum(daily_cases)
-        
-        # Mortes = 1% dos casos (taxa de mortalidade simplificada)
-        daily_deaths = daily_cases * 0.01
-        cumulative_deaths = np.cumsum(daily_deaths)
-        
+        peak_cases = self.pop_size * 0.003
+
+        daily = peak_cases * np.exp(-(days - peak_day)**2 / (2 * 35**2))
+        daily += np.random.normal(0, peak_cases * 0.05, n_days)
+        daily = np.maximum(daily, 0)
+
         return pd.DataFrame({
             'day': days,
-            'daily_cases': daily_cases,
-            'cumulative_cases': cumulative_cases,
-            'daily_deaths': daily_deaths,
-            'cumulative_deaths': cumulative_deaths,
+            'daily_cases': daily.astype(int),
+            'cumulative_cases': np.cumsum(daily).astype(int),
         })
-    
-    def simulate_seir(self, beta, sigma, gamma, n_days=365, pop_size=10000, init_infected=10):
+
+    # =========================================================
+    # SIMULAÇÃO SEIR INTERNA (para calibração)
+    # =========================================================
+
+    def simulate_seir(
+        self,
+        beta,
+        sigma,
+        gamma,
+        n_days=None,
+        pop_size=None,
+        init_infected=10
+    ):
         """
-        Simula modelo SEIR simples (sem Covasim, para demonstração).
-        
-        Retorna série de casos diários.
+        Simula modelo SEIR determinístico simples.
+
+        Usado na calibração (mais rápido que Covasim para otimização).
+        O beta calibrado é depois passado ao Covasim para as simulações
+        de política.
+
+        Retorna:
+        --------
+        tuple : (daily_cases, daily_infected)
         """
-        
-        # Inicialização
+
+        if n_days is None:
+            n_days = len(self.data_real)
+        if pop_size is None:
+            pop_size = self.pop_size
+
         S = pop_size - init_infected
         E = 0
         I = init_infected
         R = 0
-        
+
         daily_cases = []
         daily_infected = []
-        
-        for day in range(n_days):
-            # Novos expostos
-            dE = (beta * S * I / pop_size)
-            
-            # Novos infectados
-            dI = (sigma * E)
-            
-            # Novos recuperados
-            dR = (gamma * I)
-            
-            # Casos diários = dI (saindo de E)
-            daily_cases.append(max(0, dI))
-            daily_infected.append(max(0, I))
-            
-            # Atualizar
-            S -= dE
-            E += dE - dI
-            I += dI - dR
-            R += dR
-            
-            # Garantir não-negativos
-            S = max(0, S)
-            E = max(0, E)
-            I = max(0, I)
-            R = max(0, R)
-        
-        return np.array(daily_cases), np.array(daily_infected)
-    
-    def objective_function(self, params, metric='mae'):
-        """
-        Função de erro para otimização.
-        
-        Simula com parâmetros dados e compara com dados reais.
-        
-        Parâmetros:
-        -----------
-        params : array
-            [beta, sigma_rate, gamma_rate]
-        
-        metric : str
-            'mae' = Mean Absolute Error
-            'mse' = Mean Squared Error
-            'rmse' = Root MSE
-        
-        Retorna:
-        --------
-        float : erro total (a minimizar)
-        """
-        
-        # params = [beta, latent_days, infectious_days]
-        beta, sigma_rate, gamma_rate = params
 
-        # Constraints: parâmetros devem ser positivos e em faixas epidemiológicas plausíveis
-        if (
-            beta <= 0 or beta > 0.05 or
-            sigma_rate < 1.0 or sigma_rate > 14.0 or
-            gamma_rate < 1.0 or gamma_rate > 30.0
-        ):
-            return 1e10  # Penalidade por fora do range
-        
-        # Simula
+        for _ in range(n_days):
+            dE = beta * S * I / pop_size
+            dI = sigma * E
+            dR = gamma * I
+
+            daily_cases.append(max(0.0, dI))
+            daily_infected.append(max(0.0, I))
+
+            S = max(0.0, S - dE)
+            E = max(0.0, E + dE - dI)
+            I = max(0.0, I + dI - dR)
+            R = max(0.0, R + dR)
+
+        return np.array(daily_cases), np.array(daily_infected)
+
+    # =========================================================
+    # FUNÇÃO OBJETIVO
+    # =========================================================
+
+    def _objective(self, params_raw):
+        """
+        Função de erro para otimização (minimizar).
+
+        params_raw : [beta, sigma_days, gamma_days]
+        """
+
+        beta, sigma_days, gamma_days = params_raw
+
+        # Constraints — penalidade fora dos limites
+        b_min, b_max = PARAM_BOUNDS['beta']
+        s_min, s_max = PARAM_BOUNDS['sigma_days']
+        g_min, g_max = PARAM_BOUNDS['gamma_days']
+
+        if not (b_min <= beta <= b_max and
+                s_min <= sigma_days <= s_max and
+                g_min <= gamma_days <= g_max):
+            return 1e10
+
         try:
             daily_sim, _ = self.simulate_seir(
                 beta=beta,
-                sigma=1/sigma_rate,
-                gamma=1/gamma_rate,
+                sigma=1.0 / sigma_days,
+                gamma=1.0 / gamma_days,
                 n_days=self.train_end_day
             )
-        except:
+        except Exception:
             return 1e10
-        
-        # Casos acumulados simulados
-        cumulative_sim = np.cumsum(daily_sim)
-        
-        # Dados reais até train_end_day
-        data_train = self.data_real[self.data_real['day'] < self.train_end_day].copy()
-        
+
+        cum_sim = np.cumsum(daily_sim)
+
+        # Dados reais no período de treino
+        data_train = self.data_real[
+            self.data_real['day'] < self.train_end_day
+        ].copy()
+
         if len(data_train) == 0:
             return 1e10
-        
-        # Normaliza para mesma escala (os dados podem estar em escalas diferentes)
-        real_cases = data_train['cumulative_cases'].values
-        
-        # Redimensiona simulação para mesma amplitude
-        if cumulative_sim.max() > 0:
-            scale_factor = real_cases.max() / cumulative_sim.max()
-            cumulative_sim = cumulative_sim * scale_factor
-        
-        # Calcula erro
-        n_points = min(len(cumulative_sim), len(real_cases))
-        sim_trimmed = cumulative_sim[:n_points]
-        real_trimmed = real_cases[:n_points]
-        
-        if metric == 'mae':
-            error = np.mean(np.abs(sim_trimmed - real_trimmed))
-        elif metric == 'mse':
-            error = np.mean((sim_trimmed - real_trimmed)**2)
-        elif metric == 'rmse':
-            error = np.sqrt(np.mean((sim_trimmed - real_trimmed)**2))
-        else:
-            error = np.mean(np.abs(sim_trimmed - real_trimmed))
-        
-        return error
-    
-    def calibrate(self, initial_params=None, method='Nelder-Mead'):
+
+        real_cum = data_train['cumulative_cases'].values
+
+        # Escala simulação para mesma amplitude dos dados reais
+        if cum_sim.max() > 0:
+            scale = real_cum.max() / cum_sim.max()
+            cum_sim = cum_sim * scale
+
+        # MAE nos casos acumulados (período de treino)
+        n = min(len(cum_sim), len(real_cum))
+        mae = np.mean(np.abs(cum_sim[:n] - real_cum[:n]))
+
+        return mae
+
+    # =========================================================
+    # CALIBRAÇÃO
+    # =========================================================
+
+    def calibrate(
+        self,
+        initial_params=None,
+        method='Nelder-Mead'
+    ):
         """
-        Realiza otimização de parâmetros.
-        
+        Executa otimização para ajustar beta, sigma, gamma.
+
         Parâmetros:
         -----------
-        initial_params : array, optional
-            [beta, sigma_rate, gamma_rate]
-            Se None, usa defaults
-        
+        initial_params : list, optional
+            [beta_inicial, sigma_days_inicial, gamma_days_inicial]
+            Padrão: valores do Covasim
+
         method : str
-            Método de otimização ('Nelder-Mead', 'Powell', 'L-BFGS-B')
-        
+            Método de otimização do scipy.
+            'Nelder-Mead' recomendado (não requer gradiente).
+
         Retorna:
         --------
-        dict : paramêtros otimizados + histórico de fit
+        dict : {
+            'success': bool,
+            'params': dict com beta/sigma/gamma calibrados,
+            'beta_covasim': float (para usar no Covasim),
+            'error': float (MAE final),
+            'niterations': int
+        }
         """
-        
+
         if initial_params is None:
             initial_params = [
-                self.params_default['beta'],
-                1/self.params_default['sigma'],
-                1/self.params_default['gamma']
+                COVASIM_DEFAULTS['beta'],
+                1.0 / COVASIM_DEFAULTS['sigma'],  # dias
+                1.0 / COVASIM_DEFAULTS['gamma'],  # dias
             ]
-        
-        print(f"\n🔧 Iniciando calibração ({method})...")
-        print(f"   Parâmetros iniciais:")
-        print(f"     beta = {initial_params[0]:.6f}")
-        print(f"     sigma (1/x) = {initial_params[1]:.2f}")
-        print(f"     gamma (1/x) = {initial_params[2]:.2f}")
-        
-        # Otimização
+
+        print(f"\n{'='*60}")
+        print(f"CALIBRAÇÃO EPIDEMIOLÓGICA")
+        print(f"{'='*60}")
+        print(f"  Método:    {method}")
+        print(f"  Inicial:   beta={initial_params[0]:.4f}, "
+              f"sigma={initial_params[1]:.1f}d, "
+              f"gamma={initial_params[2]:.1f}d")
+        print(f"  Otimizando...\n")
+
         result = minimize(
-            self.objective_function,
-            initial_params,
+            self._objective,
+            x0=initial_params,
             method=method,
-            options={'maxiter': 500, 'xatol': 1e-6, 'fatol': 1e-6}
+            options={
+                'maxiter': 2000,
+                'xatol': 1e-6,
+                'fatol': 1e-4,
+                'disp': False
+            }
         )
-        
-        # Extrai parâmetros calibrados
-        beta_cal, sigma_rate_cal, gamma_rate_cal = result.x
-        
+
+        beta_cal, sigma_days_cal, gamma_days_cal = result.x
+
+        # Garantir que parâmetros estão dentro dos limites
+        beta_cal = np.clip(beta_cal, *PARAM_BOUNDS['beta'])
+        sigma_days_cal = np.clip(sigma_days_cal, *PARAM_BOUNDS['sigma_days'])
+        gamma_days_cal = np.clip(gamma_days_cal, *PARAM_BOUNDS['gamma_days'])
+
         self.params_calibrated = {
-            'beta': beta_cal,
-            'sigma': 1/sigma_rate_cal,
-            'gamma': 1/gamma_rate_cal,
+            'beta': float(beta_cal),
+            'sigma': float(1.0 / sigma_days_cal),
+            'gamma': float(1.0 / gamma_days_cal),
         }
-        
-        print(f"\n✅ Calibração concluída!")
-        print(f"   Parâmetros calibrados:")
-        print(f"     beta = {beta_cal:.6f} (era {initial_params[0]:.6f})")
-        print(f"     sigma (1/x) = {sigma_rate_cal:.2f} (era {initial_params[1]:.2f})")
-        print(f"     gamma (1/x) = {gamma_rate_cal:.2f} (era {initial_params[2]:.2f})")
-        print(f"   Erro final (MAE): {result.fun:.2f}")
-        
+        self.calibration_done = True
+        self.fit_result = result
+
+        print(f"  {'OK' if result.success else 'Convergência parcial'}")
+        print(f"\n  Parâmetros calibrados:")
+        print(f"    beta  = {beta_cal:.6f}  "
+              f"(padrão: {COVASIM_DEFAULTS['beta']:.6f})")
+        print(f"    sigma = 1/{sigma_days_cal:.2f}d  "
+              f"(padrão: 1/{1/COVASIM_DEFAULTS['sigma']:.1f}d)")
+        print(f"    gamma = 1/{gamma_days_cal:.2f}d  "
+              f"(padrão: 1/{1/COVASIM_DEFAULTS['gamma']:.1f}d)")
+        print(f"    MAE treino: {result.fun:.1f} casos acumulados")
+
         return {
             'success': result.success,
             'params': self.params_calibrated,
-            'error': result.fun,
+            'beta_covasim': float(beta_cal),
+            'error': float(result.fun),
             'niterations': result.nit,
         }
-    
+
+    # =========================================================
+    # VALIDAÇÃO HOLDOUT
+    # =========================================================
+
     def validate_on_holdout(self):
         """
-        Valida modelo calibrado em período separado (holdout).
-        
+        Valida modelo calibrado no período holdout (não visto na otimização).
+
         Retorna:
         --------
-        dict : métricas de validação
+        dict : mae, rmse, correlation, sim_test, real_test, days_test
         """
-        
-        print(f"\n🧪 Validando em período holdout (dias {self.test_start_day}-{self.data_real['day'].max()})...")
-        
-        # Simula com parâmetros calibrados em período de teste
+
+        n_total = len(self.data_real)
+        print(f"\n  Validando holdout (dias {self.test_start_day}–{n_total-1})...")
+
         daily_sim, _ = self.simulate_seir(
             beta=self.params_calibrated['beta'],
             sigma=self.params_calibrated['sigma'],
             gamma=self.params_calibrated['gamma'],
-            n_days=int(self.data_real['day'].max()) + 1
+            n_days=n_total
         )
-        
-        cumulative_sim = np.cumsum(daily_sim)
-        
-        # Dados reais no holdout
+        cum_sim = np.cumsum(daily_sim)
+
+        # Escala pela amplitude real (consistente com treino)
+        real_all = self.data_real['cumulative_cases'].values
+        if cum_sim.max() > 0:
+            scale = real_all.max() / cum_sim.max()
+            cum_sim = cum_sim * scale
+
+        # Período holdout
         data_test = self.data_real[
-            (self.data_real['day'] >= self.test_start_day)
-        ].copy()
-        
-        real_cases = data_test['cumulative_cases'].values
+            self.data_real['day'] >= self.test_start_day
+        ]
+        real_test = data_test['cumulative_cases'].values
         days_test = data_test['day'].values
-        
-        # Redimensiona simulação
-        if cumulative_sim.max() > 0:
-            scale_factor = real_cases.max() / cumulative_sim.max()
-            cumulative_sim = cumulative_sim * scale_factor
-        
-        # Extrai período de teste
-        sim_test = cumulative_sim[self.test_start_day:self.test_start_day+len(real_cases)]
-        
-        # Calcula erros
-        mae = np.mean(np.abs(sim_test - real_cases))
-        rmse = np.sqrt(np.mean((sim_test - real_cases)**2))
-        corr = np.corrcoef(sim_test, real_cases)[0, 1] if len(sim_test) > 1 else 0
-        
-        print(f"\n   MAE (holdout):  {mae:.2f}")
-        print(f"   RMSE (holdout): {rmse:.2f}")
-        print(f"   Correlação:     {corr:.3f}")
-        
-        if mae < 100 and corr > 0.7:
-            print(f"   ✅ Modelo adequado! (MAE < 100, corr > 0.7)")
+
+        sim_test = cum_sim[self.test_start_day:self.test_start_day + len(real_test)]
+
+        # Métricas
+        mae  = float(np.mean(np.abs(sim_test - real_test)))
+        rmse = float(np.sqrt(np.mean((sim_test - real_test)**2)))
+        corr = float(
+            np.corrcoef(sim_test, real_test)[0, 1]
+            if len(sim_test) > 1 else 0.0
+        )
+
+        print(f"    MAE  (holdout): {mae:,.1f}")
+        print(f"    RMSE (holdout): {rmse:,.1f}")
+        print(f"    Correlação:     {corr:.3f}")
+
+        if corr > 0.85:
+            print(f"    ✅ Ajuste excelente (corr > 0.85)")
+        elif corr > 0.70:
+            print(f"    ✅ Ajuste adequado (corr > 0.70)")
         else:
-            print(f"   ⚠️ Modelo em desenvolvimento (ajustar parâmetros ou dados)")
-        
+            print(f"    ⚠️  Ajuste fraco — verificar dados ou ampliar treino")
+
         return {
             'mae': mae,
             'rmse': rmse,
             'correlation': corr,
             'sim_test': sim_test,
-            'real_test': real_cases,
+            'real_test': real_test,
             'days_test': days_test,
         }
-    
+
+    # =========================================================
+    # EXPORTAR PARA COVASIM
+    # =========================================================
+
+    def get_covasim_beta(self):
+        """
+        Retorna o beta calibrado para uso no Covasim.
+
+        O beta é o único parâmetro de transmissão diretamente
+        configurável no Covasim via cv.Sim(beta=...).
+        Sigma e gamma são controlados internamente pelo framework
+        via parâmetros de duração (exp_to_inf, dur_inf).
+
+        Retorna:
+        --------
+        float : beta calibrado
+
+        Raises:
+        -------
+        RuntimeError : se calibrate() não foi executado ainda
+        """
+
+        if not self.calibration_done:
+            raise RuntimeError(
+                "Execute calibrate() antes de get_covasim_beta()."
+            )
+        return self.params_calibrated['beta']
+
+    def get_covasim_params(self):
+        """
+        Retorna dict completo de parâmetros para passar ao Covasim.
+
+        Retorna:
+        --------
+        dict : {'beta': float}
+            Apenas beta é passado diretamente ao cv.Sim().
+        """
+
+        if not self.calibration_done:
+            raise RuntimeError(
+                "Execute calibrate() antes de get_covasim_params()."
+            )
+        return {'beta': self.params_calibrated['beta']}
+
+    # =========================================================
+    # VISUALIZAÇÃO
+    # =========================================================
+
     def plot_calibration_results(self, output_dir='output'):
-        """
-        Plota resultados de calibração vs dados reais.
-        """
-        
-        import os
-        if not os.path.exists(output_dir):
-            os.makedirs(output_dir)
-        
-        fig, axes = plt.subplots(2, 2, figsize=(16, 12))
-        fig.suptitle('Calibração de Parâmetros Epidemiológicos — Nível 3', 
-                     fontsize=14, fontweight='bold')
-        
-        # Simula com ambos parâmetros
+        """Plota comparação: dados reais × modelo padrão × modelo calibrado."""
+
+        os.makedirs(output_dir, exist_ok=True)
+
+        n_days = len(self.data_real)
+
+        # Simular com ambos os conjuntos de parâmetros
         daily_default, _ = self.simulate_seir(
             beta=self.params_default['beta'],
             sigma=self.params_default['sigma'],
             gamma=self.params_default['gamma'],
-            n_days=365
+            n_days=n_days
         )
-        
-        daily_calibrated, _ = self.simulate_seir(
+        daily_cal, _ = self.simulate_seir(
             beta=self.params_calibrated['beta'],
             sigma=self.params_calibrated['sigma'],
             gamma=self.params_calibrated['gamma'],
-            n_days=365
+            n_days=n_days
         )
-        
+
+        cum_real    = self.data_real['cumulative_cases'].values
         cum_default = np.cumsum(daily_default)
-        cum_calibrated = np.cumsum(daily_calibrated)
-        
-        # Normalizar
-        cum_real = self.data_real['cumulative_cases'].values
+        cum_cal     = np.cumsum(daily_cal)
+
+        # Normalizar para mesma amplitude
         if cum_default.max() > 0:
             cum_default = cum_default * (cum_real.max() / cum_default.max())
-        if cum_calibrated.max() > 0:
-            cum_calibrated = cum_calibrated * (cum_real.max() / cum_calibrated.max())
-        
+        if cum_cal.max() > 0:
+            cum_cal = cum_cal * (cum_real.max() / cum_cal.max())
+
         days = self.data_real['day'].values
-        
-        # Plot 1: Treino
+
+        fig, axes = plt.subplots(2, 2, figsize=(16, 12))
+        fig.suptitle(
+            f'Calibração de Parâmetros Epidemiológicos\n'
+            f'({self.data_source} — Pop. {self.pop_size:,})',
+            fontsize=13, fontweight='bold'
+        )
+
+        # --- Plot 1: Período de treino ---
         ax = axes[0, 0]
-        data_train = self.data_real[self.data_real['day'] < self.train_end_day]
-        ax.plot(data_train['day'], data_train['cumulative_cases'], 
-               'ko', linewidth=2.5, markersize=6, label='Dados Reais (Treino)')
+        mask_train = self.data_real['day'] < self.train_end_day
+        ax.plot(
+            self.data_real.loc[mask_train, 'day'],
+            self.data_real.loc[mask_train, 'cumulative_cases'],
+            'ko', markersize=4, label='Dados Reais (treino)', alpha=0.7
+        )
         ax.plot(days[:self.train_end_day], cum_default[:self.train_end_day],
-               'r--', linewidth=2, label='Modelo Padrão')
-        ax.plot(days[:self.train_end_day], cum_calibrated[:self.train_end_day],
-               'g-', linewidth=2.5, label='Modelo Calibrado')
-        ax.axvline(x=self.train_end_day, color='gray', linestyle=':', linewidth=2, alpha=0.7)
-        ax.set_xlabel('Dias', fontweight='bold')
+                'r--', linewidth=2, label='Modelo Padrão (Covasim)')
+        ax.plot(days[:self.train_end_day], cum_cal[:self.train_end_day],
+                'g-', linewidth=2.5, label='Modelo Calibrado')
+        ax.axvline(self.train_end_day, color='gray', linestyle=':',
+                   linewidth=1.5, alpha=0.8, label='Corte treino/teste')
+        ax.set_title('1. Ajuste — Período de Treino', fontweight='bold')
         ax.set_ylabel('Casos Acumulados', fontweight='bold')
-        ax.set_title('1. Período de Treino', fontweight='bold')
-        ax.legend(fontsize=10)
+        ax.legend(fontsize=9)
         ax.grid(True, alpha=0.3)
-        
-        # Plot 2: Validação (Holdout)
+
+        # --- Plot 2: Holdout ---
         ax = axes[0, 1]
-        data_test = self.data_real[self.data_real['day'] >= self.test_start_day]
-        ax.plot(data_test['day'], data_test['cumulative_cases'],
-               'ko', linewidth=2.5, markersize=6, label='Dados Reais (Teste)')
+        mask_test = self.data_real['day'] >= self.test_start_day
+        ax.plot(
+            self.data_real.loc[mask_test, 'day'],
+            self.data_real.loc[mask_test, 'cumulative_cases'],
+            'ko', markersize=4, label='Dados Reais (holdout)', alpha=0.7
+        )
         ax.plot(days[self.test_start_day:], cum_default[self.test_start_day:],
-               'r--', linewidth=2, label='Modelo Padrão')
-        ax.plot(days[self.test_start_day:], cum_calibrated[self.test_start_day:],
-               'g-', linewidth=2.5, label='Modelo Calibrado')
-        ax.axvline(x=self.train_end_day, color='gray', linestyle=':', linewidth=2, alpha=0.7)
-        ax.set_xlabel('Dias', fontweight='bold')
+                'r--', linewidth=2, label='Modelo Padrão')
+        ax.plot(days[self.test_start_day:], cum_cal[self.test_start_day:],
+                'g-', linewidth=2.5, label='Modelo Calibrado')
+        ax.set_title('2. Validação — Período Holdout', fontweight='bold')
         ax.set_ylabel('Casos Acumulados', fontweight='bold')
-        ax.set_title('2. Período de Validação (Holdout)', fontweight='bold')
-        ax.legend(fontsize=10)
+        ax.legend(fontsize=9)
         ax.grid(True, alpha=0.3)
-        
-        # Plot 3: Séries Temporais Diárias
+
+        # --- Plot 3: Série diária ---
         ax = axes[1, 0]
-        ax.plot(self.data_real['day'], self.data_real['daily_cases'],
-               'ko', alpha=0.6, linewidth=1.5, label='Dados Reais')
-        ax.plot(days, daily_default, 'r--', linewidth=2, label='Modelo Padrão')
-        ax.plot(days, daily_calibrated, 'g-', linewidth=2.5, label='Modelo Calibrado')
-        ax.axvline(x=self.train_end_day, color='gray', linestyle=':', linewidth=2, alpha=0.7)
+        ax.bar(self.data_real['day'], self.data_real['daily_cases'],
+               color='lightcoral', alpha=0.5, label='Dados Reais')
+        ax.plot(days, daily_default, 'r--', linewidth=2, label='Padrão')
+        ax.plot(days, daily_cal, 'g-', linewidth=2.5, label='Calibrado')
+        ax.axvline(self.train_end_day, color='gray', linestyle=':',
+                   linewidth=1.5, alpha=0.8)
+        ax.set_title('3. Série Diária de Novos Casos', fontweight='bold')
         ax.set_xlabel('Dias', fontweight='bold')
-        ax.set_ylabel('Novos Casos por Dia', fontweight='bold')
-        ax.set_title('3. Série Diária de Casos', fontweight='bold')
-        ax.legend(fontsize=10)
+        ax.set_ylabel('Novos Casos/Dia', fontweight='bold')
+        ax.legend(fontsize=9)
         ax.grid(True, alpha=0.3)
-        
-        # Plot 4: Comparação de Parâmetros
+
+        # --- Plot 4: Comparação de parâmetros ---
         ax = axes[1, 1]
-        params_names = ['β (transmissão)', 'σ (duração latência)', 'γ (duração infecção)']
-        defaults = [self.params_default['beta'], 1/self.params_default['sigma'], 1/self.params_default['gamma']]
-        calibrated = [self.params_calibrated['beta'], 1/self.params_calibrated['sigma'], 1/self.params_calibrated['gamma']]
-        
-        x = np.arange(len(params_names))
-        width = 0.35
-        
-        bars1 = ax.bar(x - width/2, defaults, width, label='Padrão', color='red', alpha=0.7, edgecolor='black')
-        bars2 = ax.bar(x + width/2, calibrated, width, label='Calibrado', color='green', alpha=0.7, edgecolor='black')
-        
-        ax.set_ylabel('Valor do Parâmetro', fontweight='bold')
-        ax.set_title('4. Comparação de Parâmetros', fontweight='bold')
-        ax.set_xticks(x)
-        ax.set_xticklabels(params_names, rotation=15, ha='right', fontsize=9)
-        ax.legend(fontsize=10)
-        ax.grid(True, alpha=0.3, axis='y')
-        
-        # Adiciona valores nas barras
+        param_labels = ['β (transmissão)', 'σ (1/lat. dias)', 'γ (1/inf. dias)']
+        vals_default = [
+            self.params_default['beta'],
+            1.0 / self.params_default['sigma'],
+            1.0 / self.params_default['gamma']
+        ]
+        vals_cal = [
+            self.params_calibrated['beta'],
+            1.0 / self.params_calibrated['sigma'],
+            1.0 / self.params_calibrated['gamma']
+        ]
+
+        x = np.arange(len(param_labels))
+        w = 0.35
+        bars1 = ax.bar(x - w/2, vals_default, w,
+                       label='Padrão Covasim', color='tomato',
+                       alpha=0.8, edgecolor='black')
+        bars2 = ax.bar(x + w/2, vals_cal, w,
+                       label='Calibrado', color='seagreen',
+                       alpha=0.8, edgecolor='black')
+
         for bars in [bars1, bars2]:
             for bar in bars:
-                height = bar.get_height()
-                ax.text(bar.get_x() + bar.get_width()/2., height,
-                       f'{height:.4f}', ha='center', va='bottom', fontsize=8)
-        
+                h = bar.get_height()
+                ax.text(
+                    bar.get_x() + bar.get_width() / 2., h,
+                    f'{h:.4f}', ha='center', va='bottom', fontsize=8
+                )
+
+        ax.set_title('4. Parâmetros: Padrão vs Calibrado', fontweight='bold')
+        ax.set_xticks(x)
+        ax.set_xticklabels(param_labels, rotation=10, ha='right', fontsize=9)
+        ax.legend(fontsize=9)
+        ax.grid(True, alpha=0.3, axis='y')
+
         plt.tight_layout()
-        plt.savefig(f'{output_dir}/07_calibration_results.png', dpi=300, bbox_inches='tight')
-        print(f"\n✅ Gráfico de calibração salvo: {output_dir}/07_calibration_results.png")
+        out_path = f'{output_dir}/07_calibration_results.png'
+        plt.savefig(out_path, dpi=300, bbox_inches='tight')
+        print(f"\n  Gráfico salvo: {out_path}")
         plt.close()
 
 
+# =========================================================
+# EXECUÇÃO DIRETA
+# =========================================================
+
 if __name__ == '__main__':
-    print("\n🧪 TESTE: Calibration Module\n")
-    
-    # Exemplo de uso
-    cal = EpidemiologicalCalibration()
-    
-    print(f"\n📊 Dados sintéticos gerados (365 dias)")
-    print(f"   Total de casos: {int(cal.data_real['cumulative_cases'].iloc[-1]):,}")
-    print(f"   Pico diário: {int(cal.data_real['daily_cases'].max()):,}")
-    
-    # Calibra
+    print("\n=== TESTE: Calibration Module ===\n")
+
+    # Tenta carregar dados reais; fallback para sintético
+    data_path = 'data/sao_leopoldo_covid.csv'
+
+    if not os.path.exists(data_path):
+        print(f"Dataset não encontrado em {data_path}.")
+        print("Execute primeiro: python prepare_data.py\n")
+
+    cal = EpidemiologicalCalibration(
+        real_data_csv=data_path if os.path.exists(data_path) else None,
+        train_end_day=250,
+        test_start_day=251,
+        pop_size=229000
+    )
+
     result = cal.calibrate()
-    
-    # Valida
-    val_result = cal.validate_on_holdout()
-    
-    # Plota
+    print(f"\nBeta para Covasim: {cal.get_covasim_beta():.6f}")
+
+    val = cal.validate_on_holdout()
     cal.plot_calibration_results()
-    
-    print("\n✅ Calibração completa!")
+
+    print("\n=== Calibração completa! ===")
