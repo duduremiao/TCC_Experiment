@@ -21,7 +21,8 @@ def run_scenario(
     seasonality_factor=None,
     adherence_rate=None,
     response_delay_days=None,
-    beta_calibrated=None        # ← NOVO: beta calibrado com dados reais
+    beta_calibrated=None,
+    zone_assignment=None        # ← distribuição urbana realista (UrbanGeography)
 ):
     """
     Executa um cenário único de simulação com Covasim.
@@ -106,7 +107,8 @@ def run_scenario(
         capacity_limit=capacity_limit,
         seasonality_factor=seasonality_factor,
         adherence_rate=adherence_rate,
-        response_delay_days=response_delay_days
+        response_delay_days=response_delay_days,
+        zone_assignment=zone_assignment    # ← passa distribuição urbana
     )
     sim.update_pars(interventions=policy_config)
 
@@ -144,7 +146,8 @@ def run_monte_carlo(
     n_runs=10,
     risk_threshold=None,
     capacity_limit=None,
-    beta_calibrated=None        # ← NOVO: propaga para run_scenario
+    beta_calibrated=None,
+    zone_assignment=None        # ← propaga para run_scenario
 ):
     """
     Executa Monte Carlo para um cenário.
@@ -203,7 +206,8 @@ def run_monte_carlo(
             seed=current_seed,
             risk_threshold=risk_threshold,
             capacity_limit=capacity_limit,
-            beta_calibrated=beta_calibrated
+            beta_calibrated=beta_calibrated,
+            zone_assignment=zone_assignment    # ← mesma distribuição para todas as rodadas
         )
 
         all_cases.append(res['active_cases'])

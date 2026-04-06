@@ -19,7 +19,7 @@ from src.config import (
 from src.simulation import run_scenario
 
 
-def run_sensitivity_analysis(policy_type, label, n_runs=5):
+def run_sensitivity_analysis(policy_type, label, n_runs=5, beta_calibrated=None):
     """
     Executa análise de sensibilidade para uma política.
     
@@ -77,14 +77,16 @@ def run_sensitivity_analysis(policy_type, label, n_runs=5):
                     policy_type,
                     label,
                     seed=seed,
-                    capacity_limit=param_value  # ← Passa parâmetro
+                    capacity_limit=param_value,
+                    beta_calibrated=beta_calibrated
                 )
             else:  # risk_targeted
                 res = run_scenario(
                     policy_type,
                     label,
                     seed=seed,
-                    risk_threshold=param_value  # ← Passa parâmetro
+                    risk_threshold=param_value,
+                    beta_calibrated=beta_calibrated
                 )
             
             totals_inf.append(res['cumulative_infections'])

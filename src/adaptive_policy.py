@@ -153,6 +153,12 @@ class PolicyComparison:
         """
         Parâmetros:
         -----------
+        Nota: zone_assignment NÃO é um parâmetro desta classe intencionalmente.
+        PolicyComparison usa um SEIR diferencial próprio (não o Covasim), portanto
+        não há pessoas individuais para associar a zonas. A camada espacial pertence
+        ao Covasim via UrbanGeography/DigitalTwinPolicy. Isso é uma limitação
+        declarada no TCC — resultados desta classe são qualitativos.
+
         n_days : int
             Duração da simulação em dias
 

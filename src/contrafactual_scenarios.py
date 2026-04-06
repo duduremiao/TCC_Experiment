@@ -233,27 +233,6 @@ def plot_contrafactual_comparison(results_by_scenario, output_dir='output'):
     fig.suptitle('Robustez das Políticas — Cenários Contrafactuais', 
                  fontsize=14, fontweight='bold')
     
-    # Eixo 1: Infecções por Cenário
-    ax = axes[0, 0]
-    for scenario_key in scenario_keys:
-        df = results_by_scenario[scenario_key]
-        policies = df['policy'].values
-        infections = df['mean_infections'].values
-        x = np.arange(len(scenario_keys))
-        
-    # Melhor approach: lado a lado
-    x_pos = np.arange(len(scenario_keys))
-    width = 0.25
-    
-    for idx, scenario_key in enumerate(scenario_keys):
-        df = results_by_scenario[scenario_key]
-        
-        # Extrair dados
-        if 'Sem Controle' in df['policy'].values:
-            baseline = df[df['policy'] == 'Sem Controle']['mean_infections'].values[0]
-        else:
-            baseline = df['mean_infections'].values[0]
-    
     # Plot 1: Infecções
     ax = axes[0, 0]
     policies = results_by_scenario[scenario_keys[0]]['policy'].values

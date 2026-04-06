@@ -3,14 +3,10 @@ import pandas as pd
 import numpy as np
 import os
 
-def save_and_plot(scenarios, output_dir='output'):
+def save_and_plot(scenarios, output_dir='output', filename='00_dashboard_completo.png'):
     if not os.path.exists(output_dir):
         os.makedirs(output_dir)
 
-    # ← AQUI (antes dos gráficos)
-    print_summary_insights(scenarios)
-    print_summary_table(scenarios)  # ← ADICIONE ISSO
-    
     # Aumentamos a altura da figura para caber mais gráficos
     fig = plt.figure(figsize=(18, 20))
     gs = fig.add_gridspec(5, 3, hspace=0.4, wspace=0.3)
@@ -120,14 +116,14 @@ def save_and_plot(scenarios, output_dir='output'):
         ax7.text(bar.get_x() + bar.get_width()/2., bar.get_height(), 
                 f'{int(bar.get_height()):,}', ha='center', va='bottom', fontsize=9)
 
-    plt.savefig(f'{output_dir}/00_dashboard_completo.png', dpi=300, bbox_inches='tight')
-    print(f"✅ Dashboard salvo: {output_dir}/00_dashboard_completo.png")
+    plt.savefig(f'{output_dir}/{filename}', dpi=300, bbox_inches='tight')
+    print(f"✅ Dashboard salvo: {output_dir}/{filename}")
     plt.close()
-    
-    # ← NOVO: Plota trade-off separado em alta qualidade
-    plot_tradeoff(scenarios)
 
-def plot_tradeoff(scenarios):
+    tradeoff_filename = filename.replace('dashboard_completo', 'tradeoff_custo_vs_saude').replace('00_', '05_')
+    plot_tradeoff(scenarios, output_dir=output_dir, filename=tradeoff_filename)
+
+def plot_tradeoff(scenarios, output_dir='output', filename='05_tradeoff_custo_vs_saude.png'):
     """
     GRÁFICO MATADOR DO TCC: Trade-off entre Custo Social e Impacto Sanitário
     
@@ -227,8 +223,8 @@ def plot_tradeoff(scenarios):
     ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda x, p: f'{int(x/1000):.0f}k' if x >= 1000 else f'{int(x):,}'))
     
     plt.tight_layout()
-    plt.savefig(f'output/05_tradeoff_custo_vs_saude.png', dpi=300, bbox_inches='tight')
-    print("✅ Gráfico salvo: 05_tradeoff_custo_vs_saude.png")
+    plt.savefig(f'{output_dir}/{filename}', dpi=300, bbox_inches='tight')
+    print(f"✅ Gráfico salvo: {output_dir}/{filename}")
     plt.close()
 
 
@@ -339,6 +335,42 @@ def print_summary_table(scenarios):
     # Salva em CSV
     df.to_csv('output/tabela_comparativa.csv', index=False)
     print(f"✅ Tabela salva em: output/tabela_comparativa.csv\n")
+
+
+def print_level2_metrics(scenarios):
+    """
+    Imprime no terminal as métricas adicionais de qualidade:
+    ocupação hospitalar, dias em hotspot crítico e reversões de política.
+    """
+    print("\n" + "="*90)
+    print("  MÉTRICAS ADICIONAIS DE QUALIDADE (Nível 2)")
+    print("="*90)
+
+    header = f"  {'Política':<30} {'Ocup. Hosp. (média)':>22} {'Dias Hotspot':>14} {'Reversões':>11}"
+    print(header)
+    print("  " + "-" * (len(header) - 2))
+
+    for sc in scenarios:
+        hosp   = sc.get('hospital_occupancy', [0])
+        hotspot = sc.get('days_in_hotspot_critical', [0])
+        rev    = sc.get('policy_reversals', [0])
+
+        hosp_mean   = float(np.mean(hosp))
+        hotspot_sum = int(np.sum(hotspot))
+        rev_total   = int(rev[-1]) if rev else 0
+
+        hosp_flag = " ⚠️  ACIMA DA CAPACIDADE" if hosp_mean > 1.0 else ""
+        print(f"  {sc['label']:<30} {hosp_mean:>22.4f}{hosp_flag}  "
+              f"{hotspot_sum:>12,}  {rev_total:>10,}")
+
+    print()
+
+    # Destaca qual política sobrecarrega menos o hospital
+    hosp_means = [(sc['label'], float(np.mean(sc.get('hospital_occupancy', [0]))))
+                  for sc in scenarios]
+    melhor = min(hosp_means, key=lambda x: x[1])
+    print(f"  Menor carga hospitalar: {melhor[0]} ({melhor[1]:.4f})")
+    print("="*90 + "\n")
 
 
 def save_and_plot_level2_metrics(scenarios_by_mode, output_dir='output'):
@@ -469,3 +501,185 @@ def save_and_plot_level2_metrics(scenarios_by_mode, output_dir='output'):
     plt.savefig(f'{output_dir}/06_level2_metrics.png', dpi=300, bbox_inches='tight')
     print(f"\n✅ Gráfico Level 2 salvo: {output_dir}/06_level2_metrics.png")
     plt.close()
+
+
+def plot_beta_sensitivity_comparison(scenarios_default, scenarios_calibrated,
+                                     beta_default=0.016, beta_calibrated=None,
+                                     output_dir='output'):
+    """
+    Compara resultados das 3 políticas sob dois regimes de transmissão:
+      - Beta padrão Covasim (β = 0.016): valida H1/H2/H3 em condições normais
+      - Beta calibrado São Leopoldo/RS: mostra limite de aplicabilidade do modelo
+
+    Salva: output/12_comparacao_beta_padrao_vs_calibrado.png
+    """
+    os.makedirs(output_dir, exist_ok=True)
+
+    labels = [sc['label'] for sc in scenarios_default]
+    colors = ['#d62728', '#ff7f0e', '#2ca02c']
+    x = np.arange(len(labels))
+    width = 0.35
+
+    beta_cal_str = f'{beta_calibrated:.4f}' if beta_calibrated is not None else 'N/A'
+    label_default    = f'β = {beta_default:.4f} (padrão Covasim)'
+    label_calibrated = f'β = {beta_cal_str} (calibrado — São Leopoldo)'
+
+    fig, axes = plt.subplots(1, 3, figsize=(18, 7))
+    fig.suptitle(
+        'Sensibilidade ao Parâmetro de Transmissão (β)\n'
+        'β padrão valida H1/H2/H3 | β calibrado revela limite de aplicabilidade',
+        fontsize=13, fontweight='bold'
+    )
+
+    # ── Painel 1: Total de Infecções ─────────────────────────────────────────
+    ax = axes[0]
+    inf_def = [sc['mean_inf_total'] for sc in scenarios_default]
+    inf_cal = [sc['mean_inf_total'] for sc in scenarios_calibrated]
+
+    bars1 = ax.bar(x - width/2, inf_def, width, label=label_default,
+                   color=colors, alpha=0.6, edgecolor='black', linestyle='--', linewidth=1.5)
+    bars2 = ax.bar(x + width/2, inf_cal, width, label=label_calibrated,
+                   color=colors, alpha=0.95, edgecolor='black', linewidth=1.5)
+
+    ax.set_title('Total de Infecções', fontweight='bold')
+    ax.set_ylabel('Infecções', fontweight='bold')
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, rotation=15, fontsize=9)
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(
+        lambda v, _: f'{int(v/1000)}k' if v >= 1000 else str(int(v))
+    ))
+    ax.legend(fontsize=8)
+    ax.grid(True, alpha=0.3, axis='y')
+
+    for bar in list(bars1) + list(bars2):
+        h = bar.get_height()
+        ax.text(bar.get_x() + bar.get_width()/2., h,
+                f'{int(h/1000)}k' if h >= 1000 else str(int(h)),
+                ha='center', va='bottom', fontsize=7)
+
+    # ── Painel 2: PDR (Custo Social) ─────────────────────────────────────────
+    ax = axes[1]
+    pdr_def = [sc['mean_pdr_total'] for sc in scenarios_default]
+    pdr_cal = [sc['mean_pdr_total'] for sc in scenarios_calibrated]
+
+    bars1 = ax.bar(x - width/2, pdr_def, width, label=label_default,
+                   color=colors, alpha=0.6, edgecolor='black', linestyle='--', linewidth=1.5)
+    bars2 = ax.bar(x + width/2, pdr_cal, width, label=label_calibrated,
+                   color=colors, alpha=0.95, edgecolor='black', linewidth=1.5)
+
+    ax.set_title('Custo Social (PDR)', fontweight='bold')
+    ax.set_ylabel('Person-Days under Restriction', fontweight='bold')
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, rotation=15, fontsize=9)
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(
+        lambda v, _: f'{v/1e6:.1f}M' if v >= 1e6 else f'{int(v/1000)}k'
+    ))
+    ax.legend(fontsize=8)
+    ax.grid(True, alpha=0.3, axis='y')
+
+    # ── Painel 3: Trade-off scatter (ambos os betas) ──────────────────────────
+    ax = axes[2]
+    markers_default    = ['o', 's', '^']
+    markers_calibrated = ['o', 's', '^']
+
+    for i, sc in enumerate(scenarios_default):
+        ax.scatter(pdr_def[i], inf_def[i],
+                   s=250, c=colors[i], marker=markers_default[i],
+                   alpha=0.5, edgecolors='black', linewidth=1.5,
+                   label=f'{sc["label"]} (padrão)' if i == 0 else '')
+
+    for i, sc in enumerate(scenarios_calibrated):
+        ax.scatter(pdr_cal[i], inf_cal[i],
+                   s=350, c=colors[i], marker=markers_calibrated[i],
+                   alpha=0.95, edgecolors='black', linewidth=2,
+                   label=f'{sc["label"]} (calibrado)' if i == 0 else '')
+
+    # Liga pontos correspondentes com seta (padrão → calibrado)
+    for i in range(len(scenarios_default)):
+        ax.annotate('', xy=(pdr_cal[i], inf_cal[i]),
+                    xytext=(pdr_def[i], inf_def[i]),
+                    arrowprops=dict(arrowstyle='->', color=colors[i],
+                                   lw=1.5, alpha=0.6))
+
+    ax.set_xlabel('PDR (Custo Social)', fontweight='bold')
+    ax.set_ylabel('Total de Infecções', fontweight='bold')
+    ax.set_title('Trade-off: padrão (transparente) → calibrado (sólido)', fontweight='bold')
+    ax.grid(True, alpha=0.3)
+    ax.xaxis.set_major_formatter(plt.FuncFormatter(
+        lambda v, _: f'{v/1e6:.1f}M' if v >= 1e6 else f'{int(v/1000)}k'
+    ))
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(
+        lambda v, _: f'{int(v/1000)}k' if v >= 1000 else str(int(v))
+    ))
+
+    # Texto explicativo
+    ax.text(0.03, 0.97,
+            'Pontos transparentes = β padrão (H1/H2/H3 validadas)\n'
+            'Pontos sólidos = β calibrado São Leopoldo\n'
+            'Setas mostram deslocamento com transmissão real',
+            transform=ax.transAxes, fontsize=8, va='top',
+            bbox=dict(boxstyle='round,pad=0.5', facecolor='lightyellow',
+                      alpha=0.85, edgecolor='goldenrod'))
+
+    plt.tight_layout()
+    out_path = os.path.join(output_dir, '12_comparacao_beta_padrao_vs_calibrado.png')
+    plt.savefig(out_path, dpi=300, bbox_inches='tight')
+    print(f"✅ Comparação beta salva: {out_path}")
+    plt.close()
+
+
+def print_beta_comparison_summary(scenarios_default, scenarios_calibrated,
+                                  beta_default=0.016, beta_calibrated=None):
+    """
+    Imprime tabela comparativa dos resultados sob os dois betas.
+    Destaca se H1 (trade-off favorável) é atendida em cada regime.
+    """
+    beta_cal_str = f'{beta_calibrated:.6f}' if beta_calibrated is not None else 'N/A'
+
+    print("\n" + "="*90)
+    print("  SENSIBILIDADE AO PARÂMETRO DE TRANSMISSÃO (β)")
+    print("="*90)
+    print(f"  β padrão Covasim : {beta_default}")
+    print(f"  β calibrado (SL) : {beta_cal_str}")
+    print()
+
+    header = f"  {'Política':<30} {'Inf (padrão)':>14} {'Inf (calibrado)':>16} {'PDR (padrão)':>14} {'PDR (calibrado)':>16}"
+    print(header)
+    print("  " + "-" * (len(header) - 2))
+
+    for sc_d, sc_c in zip(scenarios_default, scenarios_calibrated):
+        print(f"  {sc_d['label']:<30} "
+              f"{int(sc_d['mean_inf_total']):>14,} "
+              f"{int(sc_c['mean_inf_total']):>16,} "
+              f"{int(sc_d['mean_pdr_total']):>14,} "
+              f"{int(sc_c['mean_pdr_total']):>16,}")
+
+    print()
+
+    # Avalia H1 para cada beta
+    for label, scenarios in [('β padrão', scenarios_default), ('β calibrado', scenarios_calibrated)]:
+        if len(scenarios) < 3:
+            continue
+        lock_pdr = scenarios[1]['mean_pdr_total']
+        gem_pdr  = scenarios[2]['mean_pdr_total']
+        lock_inf = scenarios[1]['mean_inf_total']
+        gem_inf  = scenarios[2]['mean_inf_total']
+
+        eco_pdr = (lock_pdr - gem_pdr) / lock_pdr * 100 if lock_pdr > 0 else 0
+        aum_inf = (gem_inf  - lock_inf) / lock_inf * 100 if lock_inf > 0 else 0
+
+        h1_ok = eco_pdr > abs(aum_inf)
+        status = "CONFIRMADA" if h1_ok else "NAO CONFIRMADA"
+        sinal  = "✅" if h1_ok else "❌"
+
+        print(f"  H1 ({label}): economia PDR={eco_pdr:.1f}% | aumento inf={aum_inf:+.1f}% → {sinal} {status}")
+
+    print()
+    print("  INTERPRETACAO:")
+    print("  → Se H1 confirmada com β padrão: modelo funciona conforme projetado em")
+    print("    condições de transmissão moderada.")
+    print("  → Se H1 não confirmada com β calibrado: revela limite de aplicabilidade —")
+    print("    São Leopoldo operou em regime de transmissão acelerada onde quarentena")
+    print("    direcionada não supera lockdown global no critério de infecções.")
+    print("  → Resultado academicamente válido: encontrou a fronteira do modelo.")
+    print("="*90 + "\n")

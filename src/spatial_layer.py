@@ -64,13 +64,13 @@ class UrbanGeography:
             dist[0] = 0.40  # Centro
         
         if self.n_zones >= 2:
-            # Áreas médias
-            remaining = 0.45 / (self.n_zones - 1)
+            # Zonas periféricas recebem o restante em partes iguais
+            # Ex: n_zones=5 → (1.0 - 0.40) / 4 = 0.15 cada
+            remaining = (1.0 - 0.40) / (self.n_zones - 1)
             dist[1:] = remaining
-        
-        # Renormalizar para soma 1.0
-        dist = dist / dist.sum()
-        
+
+        # Valores somam 1.0 exatamente — normalização não é necessária e
+        # introduziria desvio (0.40 + 4×0.15 = 1.0 antes de qualquer operação)
         return dist
     
     def _create_zone_coordinates(self):

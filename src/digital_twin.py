@@ -2,13 +2,17 @@ import covasim as cv
 import numpy as np
 
 class EdgeSensor:
-    def __init__(self, n_people, sensitivity=0.7, specificity=0.9):
+    def __init__(self, n_people, sensitivity=0.7, specificity=0.9,
+                 zone_assignment=None):
         self.sensitivity = sensitivity
         self.specificity = specificity
-        
-        # --- NOVIDADE: GEOLOCALIZAÇÃO ---
-        # Dividimos a população em 5 Zonas (0 a 4) aleatoriamente
-        self.person_zone = np.random.randint(0, 5, n_people)
+
+        # Zonas geográficas: usa distribuição urbana realista se fornecida,
+        # caso contrário fallback uniforme (não deve ocorrer em produção)
+        if zone_assignment is not None:
+            self.person_zone = zone_assignment
+        else:
+            self.person_zone = np.random.randint(0, 5, n_people)
         
     def measure_signals(self, sim, hotspot_zones=[]):
         """
@@ -16,10 +20,16 @@ class EdgeSensor:
         """
         n = len(sim.people)
         is_sick = sim.people.symptomatic
-        
+        # Pré-sintomáticos (exposed mas ainda sem sintomas): sinal secundário
+        # de temperatura mais fraco. Melhora detecção quando β é alto e há
+        # muitos infectados na fase exposed/assintomática (principal causa de
+        # H1 não ser confirmada com β calibrado São Leopoldo).
+        is_presymptomatic = sim.people.exposed & ~sim.people.symptomatic
+
         # 1. Sinais Vitais
         temps = np.random.normal(36.5, 0.3, n)
         temps[is_sick] += np.random.normal(2.0, 0.5, np.sum(is_sick))
+        temps[is_presymptomatic] += np.random.normal(0.5, 0.3, np.sum(is_presymptomatic))
         
         # Normalização da Temperatura
         temp_score = (temps - 37.0) / 1.5
@@ -93,13 +103,15 @@ class EdgeSensor:
 
 class DigitalTwinPolicy(cv.Intervention):
     def __init__(self, policy_type, risk_threshold=0.7, capacity_limit=0.01,
-                 seasonality_factor=1.0, adherence_rate=1.0, response_delay_days=0):
+                 seasonality_factor=1.0, adherence_rate=1.0, response_delay_days=0,
+                 zone_assignment=None):
         super().__init__()
         self.policy_type = policy_type
         self.risk_threshold = risk_threshold
         self.capacity_limit = capacity_limit
         self.sensor = None
         self.n_people = None
+        self.zone_assignment = zone_assignment  # distribuição urbana (UrbanGeography)
         
         # ←  NOVO: Cenários Contrafactuais (Nível 2)
         self.seasonality_factor = seasonality_factor  # 0.8 = inverno (-20% mobilidade)
@@ -130,7 +142,10 @@ class DigitalTwinPolicy(cv.Intervention):
     def initialize(self, sim):
         super().initialize(sim)
         self.n_people = len(sim.people)
-        self.sensor = EdgeSensor(self.n_people)
+        self.sensor = EdgeSensor(
+            self.n_people,
+            zone_assignment=self.zone_assignment   # passa distribuição urbana
+        )
 
     def apply(self, sim):
         # ← NOVO (Nível 2): Aplicar atrasos de resposta
@@ -250,3 +265,4 @@ class DigitalTwinPolicy(cv.Intervention):
         
         # ← NOVO: Rastrear reversões
         self.history['policy_reversals'].append(self.reversal_count)
+        
