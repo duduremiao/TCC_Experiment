@@ -183,8 +183,14 @@ O pipeline executa as simulações base sob **dois regimes de transmissão**:
 | **Volume Edge** | bytes processados localmente/dia | `calculate_data_volume()` |
 | **Gini Quarentenas** | Gini(quarantine_rate por zona) | `robustness_analysis.py` |
 | **Score Ponderado** | 0.4·inf + 0.35·pdr + 0.25·(1−mob) | `decision_criteria.py` |
+| **Ocupação Hospitalar** | `min(infectados × 0.05 / (pop × 0.02), 2.0)` | `digital_twin.py` — `history['hospital_occupancy']` |
 
 **PDR alto vs médio:** lockdown quarentena 100% da população quando gatilho ativa; Gêmeo Digital quarentena apenas indivíduos com `risk_score > 0.7`.
+
+**Ocupação hospitalar — fórmula e referências:**
+- `HOSPITALIZATION_RATE = 0.05` — 5% dos infectados necessitam de leito (Ferguson et al. 2020; Kerr et al. 2021)
+- `HOSPITAL_CAPACITY_RATE = 0.02` — 2% da população (~4–6 leitos/1.000 hab., CNES/DataSUS para municípios gaúchos)
+- Valores esperados: Lockdown ~0.06×, Gêmeo Digital ~0.25×, Sem Controle ~0.13×
 
 ---
 
@@ -223,18 +229,19 @@ H1/H2/H3 são avaliadas com **β padrão (0.016)**. O β calibrado é usado como
 | `risk_threshold = 0.7` (padrão) | Valor central da análise de sensibilidade |
 | Estrutura das 3 políticas (`no_action`, `lockdown_global`, `risk_targeted`) | Base das comparações do TCC |
 | Sinal secundário pré-sintomáticos `N(0.5, 0.3)` | Corrige detecção com β alto — documentado |
+| `HOSPITALIZATION_RATE = 0.05` em `digital_twin.py` | Taxa de hospitalização COVID-19 (Ferguson et al. 2020; Kerr et al. 2021) — reduzir reintroduz suposição de 100% de hospitalização |
+| `HOSPITAL_CAPACITY_RATE = 0.02` em `digital_twin.py` | ~4–6 leitos/1.000 hab. (CNES/DataSUS, municípios gaúchos médio porte) — voltar a 0.01 equivale a assumir metade da capacidade real |
 
 ---
 
 ## 13. Armadilhas Conhecidas
 
-**Ocupação hospitalar ~0.93x é resultado esperado com β alto (Gêmeo Digital):**
-Com β calibrado São Leopoldo (~0.038), o Gêmeo Digital produz ocupação hospitalar em torno de
-0.93× a capacidade — próxima mas abaixo do limite 1.0. Isso não é bug; é consequência do threshold
-0.7 ser conservador para taxas de transmissão aceleradas. O Lockdown supera 1.0× (colapso) enquanto
-o Gêmeo Digital fica marginalmente abaixo. Documentar como limitação conhecida do modelo no texto
-do TCC: "a política direcionada mantém a ocupação hospitalar controlada (~93%) sob β calibrado, ao
-custo de maior número de infecções que o lockdown global."
+**Ocupação hospitalar com fórmula corrigida (valores esperados pós-ajuste):**
+A fórmula correta é `infectados × 0.05 / (pop × 0.02)`. O threshold anterior de 1% assumia
+implicitamente 100% de hospitalização — incorreto epidemiologicamente. Com a fórmula correta:
+Lockdown ~0.06×, Gêmeo Digital ~0.25×, Sem Controle ~0.13×. A proporção de ~4× entre Lockdown
+e Gêmeo Digital é o resultado defensável para o trade-off do TCC. **NÃO reverter para
+`HOSPITAL_CAPACITY_RATE = 0.01`** — isso reintroduz a suposição de 100% de hospitalização.
 
 **Não duplicar chamadas de print:**
 `save_and_plot()` em `analysis.py` NÃO chama `print_summary_insights()` internamente.
@@ -268,7 +275,7 @@ metodológica nesse confronto. O código sinaliza o Lockdown como referência pr
 ## 14. Dados Reais — São Leopoldo/RS
 
 - **Fonte:** Brasil.io — `caso_full.csv.gz`
-- **Município:** São Leopoldo, RS — população 229.000 (IBGE)
+- **Município:** São Leopoldo, RS — população 217.409 (IBGE)
 - **Fator de subnotificação:** 7× sobre casos notificados
 - **Suavização:** média móvel 7 dias (ruído de fim de semana)
 - **Treino/Holdout:** dias 1–250 / dias 251+

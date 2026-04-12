@@ -221,18 +221,19 @@ def print_sensitivity_summary(df_lockdown, df_risk):
     print("\n🎯 INSIGHTS:")
     
     # Encontra configuração ótima em risk_targeted
-    # Critério: máxima redução de infecções vs PDR
+    # Critério: minimizar infecções E PDR simultaneamente (score composto — menor = melhor)
     if len(df_risk) > 0:
         df_risk['score'] = (
             (df_risk['mean_infections'] / df_risk['mean_infections'].max()) * 0.5 +
-            (1 - df_risk['mean_pdr'] / df_risk['mean_pdr'].max()) * 0.5
+            (df_risk['mean_pdr'] / df_risk['mean_pdr'].max()) * 0.5
         )
-        best_risk_idx = df_risk['score'].idxmax()
+        best_risk_idx = df_risk['score'].idxmin()
         best_risk_config = df_risk.loc[best_risk_idx]
-        
-        print(f"   Configuração OTIMIZADA (Gêmeo Digital): risk_threshold = {best_risk_config['parameter_value']}")
+
+        print(f"   Configuração ÓTIMA (Gêmeo Digital): risk_threshold = {best_risk_config['parameter_value']}")
         print(f"   → Infecções: {int(best_risk_config['mean_infections']):,}")
         print(f"   → PDR (dias restrição): {int(best_risk_config['mean_pdr']):,}")
+        print(f"   (critério: menor score composto — minimiza infecções + PDR)")
     
     print("\n" + "="*100 + "\n")
 

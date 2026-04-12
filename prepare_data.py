@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 # ===== CONFIGURAÇÕES =====
 CITY = 'São Leopoldo'
 STATE = 'RS'
-POP_SIZE_SL = 229000          # População estimada de São Leopoldo (IBGE)
+POP_SIZE_SL = 225669          # População estimada de São Leopoldo (IBGE)
 UNDERREPORTING_FACTOR = 7     # Fator de subnotificação (literatura: 5-10x)
 OUTPUT_DIR = 'data'
 OUTPUT_FILE = 'data/sao_leopoldo_covid.csv'

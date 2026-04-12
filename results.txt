@@ -1,0 +1,629 @@
+======================================================================
+  SIMULAÇÃO TCC — GÊMEO DIGITAL PARA POLÍTICAS DE QUARENTENA
+======================================================================
+
+[PRÉ-PROCESSAMENTO] Calibração com dados reais...
+
+
+  Fonte de dados: Real (data/sao_leopoldo_covid.csv)
+  Dias disponíveis: 365
+  Período treino:   dias 0 a 250
+  Período holdout:  dias 251 a 364
+  Pop. calibração:  217,409
+
+============================================================
+CALIBRAÇÃO EPIDEMIOLÓGICA
+============================================================
+  Método:    Nelder-Mead
+  Inicial:   beta=0.0160, sigma=5.1d, gamma=10.0d
+  Otimizando...
+
+  OK
+
+  Parâmetros calibrados:
+    beta  = 0.038665  (padrão: 0.016000)
+    sigma = 1/14.00d  (padrão: 1/5.1d)
+    gamma = 1/20.44d  (padrão: 1/10.0d)
+    MAE treino: 6759.2 casos acumulados
+
+  Validando holdout (dias 251–364)...
+    MAE  (holdout): 2,834.1
+    RMSE (holdout): 3,442.1
+    Correlação:     0.986
+    ✅ Ajuste excelente (corr > 0.85)
+
+  Gráfico salvo: output/07_calibration_results.png
+
+  Beta calibrado: 0.038665
+  Correlação holdout: 0.986
+  MAE holdout: 2,834.1 casos
+
+  Calibração concluída. Beta = 0.038665
+
+======================================================================
+  BETA EM USO: 0.038665 (calibrado — São Leopoldo/RS)
+======================================================================
+
+
+[1] EXECUTANDO CENÁRIOS BASE...
+
+  Distribuição urbana: Centro=40% | Periferia=15% cada zona
+
+  1a. Beta padrão (β = 0.016) — validação de H1/H2/H3
+
+--> Monte Carlo: 'Sem Controle' × 20 rodadas [beta padrão Covasim]
+--> Monte Carlo: 'Lockdown Reativo' × 20 rodadas [beta padrão Covasim]
+--> Monte Carlo: 'Gêmeo Digital (Proposto)' × 20 rodadas [beta padrão Covasim]
+✅ Dashboard salvo: output/00_dashboard_beta_padrao.png
+✅ Gráfico salvo: output/05_dashboard_beta_padrao.png
+
+========================================================================================================================
+📊 ANÁLISE DE TRADE-OFF: INSIGHTS PRINCIPAIS
+========================================================================================================================
+
+🎯 GÊMEO DIGITAL vs LOCKDOWN REATIVO:
+
+   ✅ Economia em Person-Days:    76.4%
+      (3,413,286 → 804,633 dias)
+
+   📈 Diferença em Infecções:     +738.1% (+3,687 casos)
+      (499 → 4,187 infecções)
+
+   🚶 Ganho em Mobilidade:        +593.8%
+      (41 → 289 unidades)
+
+   💬 ANÁLISE:
+       ⚠️  TRADE-OFF: Gêmeo Digital reduz PDR em 76%
+                  a custo de 738% mais infecções.
+                  Relação explicada pela quarentena seletiva (threshold=0.7).
+                  Ver análise Pareto multicriterial (Seção 3) para avaliação completa.
+
+========================================================================================================================
+
+
+============================================================================================================================================
+TABELA COMPARATIVA: RESUMO DE POLÍTICAS
+============================================================================================================================================
+                Política Total Infectados PDR (Person-Days) Mobilidade Total Dados Cloud (MB) Dados Edge (MB)
+            Sem Controle           10,456                 0              366             0.17            0.00
+        Lockdown Reativo              499         3,413,286               41           125.83           17.45
+Gêmeo Digital (Proposto)            4,187           804,633              289            10.99            6.98
+============================================================================================================================================
+
+💡 INSIGHT PRINCIPAL:
+   Gêmeo Digital reduz 76.4% do custo social
+   De 3,413,286 para 804,633 person-days
+
+✅ Tabela salva em: output/tabela_comparativa.csv
+
+
+========================================================================================================================
+🎯 CRITÉRIO DE DECISÃO — RESUMO EXECUTIVO
+========================================================================================================================
+
+📊 TABELA COMPARATIVA (Normalizada: Baseline = 100%)
+           Métrica Baseline Lockdown Gêmeo Digital
+         Infecções     100%       5%           40%
+PDR (Custo Social)     100%  3413286        804633
+   Mobilidade (QV)     100%      11%           79%
+
+
+🔷 ANÁLISE PARETO — Quais políticas são não-dominadas?
+
+   Soluções Pareto-ótimas: ['Sem Controle', 'Lockdown', 'Gêmeo Digital']
+   ✅ Gêmeo Digital é não-dominada!
+
+
+📈 AVALIAÇÃO POR FUNÇÃO-OBJETIVO PONDERADA
+   Pesos padrão: Infecções=40%, PDR=35%, Mobilidade=25%
+
+   Sem Controle:    0.625
+   Lockdown:        0.506
+   Gêmeo Digital:   0.454
+
+   🏆 RANKING:
+       1. Gêmeo Digital (score=0.454)
+       2. Lockdown (score=0.506)
+       3. Sem Controle (score=0.625)
+
+
+✨ RECOMENDAÇÃO FINAL
+
+   🟢 GÊMEO DIGITAL é RECOMENDADO (análise Pareto multicriterial):
+      • Economia de 76% em custo social (PDR)
+      • Variação de +738% em infecções vs Lockdown
+
+      ℹ️  NOTA H1: |Δinfecções| (738%) > ganho PDR (76%) pelo critério simples.
+           Recomendação mantida pelo score Pareto ponderado (infecções × PDR × mobilidade).
+           Este é o trade-off esperado da quarentena seletiva — ver análise Pareto acima.
+
+========================================================================================================================
+
+
+  1b. Beta calibrado (β = 0.038665) — São Leopoldo/RS
+
+--> Monte Carlo: 'Sem Controle' × 20 rodadas [beta calibrado=0.038665]
+--> Monte Carlo: 'Lockdown Reativo' × 20 rodadas [beta calibrado=0.038665]
+--> Monte Carlo: 'Gêmeo Digital (Proposto)' × 20 rodadas [beta calibrado=0.038665]
+✅ Dashboard salvo: output/00_dashboard_beta_calibrado.png
+✅ Gráfico salvo: output/05_dashboard_beta_calibrado.png
+
+========================================================================================================================
+📊 ANÁLISE DE TRADE-OFF: INSIGHTS PRINCIPAIS
+========================================================================================================================
+
+🎯 GÊMEO DIGITAL vs LOCKDOWN REATIVO:
+
+   ✅ Economia em Person-Days:    30.6%
+      (3,499,408 → 2,430,158 dias)
+
+   📈 Diferença em Infecções:     +792.3% (+8,243 casos)
+      (1,040 → 9,283 infecções)
+
+   🚶 Ganho em Mobilidade:        +302.7%
+      (33 → 135 unidades)
+
+   💬 ANÁLISE:
+       ⚠️  TRADE-OFF: Gêmeo Digital reduz PDR em 31%
+                  a custo de 792% mais infecções.
+                  Relação explicada pela quarentena seletiva (threshold=0.7).
+                  Ver análise Pareto multicriterial (Seção 3) para avaliação completa.
+
+========================================================================================================================
+
+
+============================================================================================================================================
+TABELA COMPARATIVA: RESUMO DE POLÍTICAS
+============================================================================================================================================
+                Política Total Infectados PDR (Person-Days) Mobilidade Total Dados Cloud (MB) Dados Edge (MB)
+            Sem Controle           24,634                 0              366             0.17            0.00
+        Lockdown Reativo            1,040         3,499,408               33           125.83           17.45
+Gêmeo Digital (Proposto)            9,283         2,430,158              135             9.74            6.98
+============================================================================================================================================
+
+💡 INSIGHT PRINCIPAL:
+   Gêmeo Digital reduz 30.6% do custo social
+   De 3,499,408 para 2,430,158 person-days
+
+✅ Tabela salva em: output/tabela_comparativa.csv
+
+✅ Comparação beta salva: output\12_comparacao_beta_padrao_vs_calibrado.png
+
+==========================================================================================
+  SENSIBILIDADE AO PARÂMETRO DE TRANSMISSÃO (β)
+==========================================================================================
+  β padrão Covasim : 0.016
+  β calibrado (SL) : 0.038665
+
+  Política                         Inf (padrão)  Inf (calibrado)   PDR (padrão)  PDR (calibrado)
+  ----------------------------------------------------------------------------------------------
+  Sem Controle                           10,456           24,634              0                0
+  Lockdown Reativo                          499            1,040      3,413,286        3,499,408
+  Gêmeo Digital (Proposto)                4,187            9,283        804,633        2,430,158
+
+  H1 (β padrão): economia PDR=76.4% | aumento inf=+738.1% → ❌ NAO CONFIRMADA
+  H1 (β calibrado): economia PDR=30.6% | aumento inf=+792.3% → ❌ NAO CONFIRMADA
+
+  INTERPRETACAO:
+  → Se H1 confirmada com β padrão: modelo funciona conforme projetado em
+    condições de transmissão moderada.
+  → Se H1 não confirmada com β calibrado: revela limite de aplicabilidade —
+    São Leopoldo operou em regime de transmissão acelerada onde quarentena
+    direcionada não supera lockdown global no critério de infecções.
+  → Resultado academicamente válido: encontrou a fronteira do modelo.
+==========================================================================================
+
+
+[1c] CURVA DE DEGRADACAO POR BETA...
+
+  beta_sweep: b = 0.016
+--> Monte Carlo: 'Sem Controle' × 10 rodadas [beta calibrado=0.016000]
+--> Monte Carlo: 'Lockdown Reativo' × 10 rodadas [beta calibrado=0.016000]
+--> Monte Carlo: 'Gemeo Digital (Proposto)' × 10 rodadas [beta calibrado=0.016000]
+  beta_sweep: b = 0.020
+--> Monte Carlo: 'Sem Controle' × 10 rodadas [beta calibrado=0.020000]
+--> Monte Carlo: 'Lockdown Reativo' × 10 rodadas [beta calibrado=0.020000]
+--> Monte Carlo: 'Gemeo Digital (Proposto)' × 10 rodadas [beta calibrado=0.020000]
+  beta_sweep: b = 0.025
+--> Monte Carlo: 'Sem Controle' × 10 rodadas [beta calibrado=0.025000]
+--> Monte Carlo: 'Lockdown Reativo' × 10 rodadas [beta calibrado=0.025000]
+--> Monte Carlo: 'Gemeo Digital (Proposto)' × 10 rodadas [beta calibrado=0.025000]
+  beta_sweep: b = 0.030
+--> Monte Carlo: 'Sem Controle' × 10 rodadas [beta calibrado=0.030000]
+--> Monte Carlo: 'Lockdown Reativo' × 10 rodadas [beta calibrado=0.030000]
+--> Monte Carlo: 'Gemeo Digital (Proposto)' × 10 rodadas [beta calibrado=0.030000]
+  beta_sweep: b = 0.035
+--> Monte Carlo: 'Sem Controle' × 10 rodadas [beta calibrado=0.035000]
+--> Monte Carlo: 'Lockdown Reativo' × 10 rodadas [beta calibrado=0.035000]
+--> Monte Carlo: 'Gemeo Digital (Proposto)' × 10 rodadas [beta calibrado=0.035000]
+  beta_sweep: b = 0.039
+--> Monte Carlo: 'Sem Controle' × 10 rodadas [beta calibrado=0.039000]
+--> Monte Carlo: 'Lockdown Reativo' × 10 rodadas [beta calibrado=0.039000]
+--> Monte Carlo: 'Gemeo Digital (Proposto)' × 10 rodadas [beta calibrado=0.039000]
+  CSV salvo: output/beta_sweep_results.csv
+
+======================================================================
+  RESULTADO — CURVA DE DEGRADACAO POR BETA
+======================================================================
+       β    Sem Controle        Lockdown   Gemeo Digital
+  ------------------------------------------------------
+   0.016          10,462             505           4,209
+   0.020          11,760             568           5,591
+   0.025          14,921             654           7,053
+   0.030          19,057             769           8,133
+   0.035          23,397             917           8,927
+   0.039          24,931           1,008           9,352
+======================================================================
+
+  Grafico salvo: output/13_degradacao_beta_sweep.png
+
+======================================================================
+  VALIDAÇÃO COM DADOS REAIS — SÃO LEOPOLDO/RS
+======================================================================
+
+  Dataset: 365 dias | Pico: 748 casos/dia | Total: 70,350 acumulados
+
+──────────────────────────────────────────────────────────────────────
+📏 ANÁLISE 1 — ESCALA DE INFECÇÕES (simulado × real)
+──────────────────────────────────────────────────────────────────────
+   Escala aplicada:        21.7× (10.000 → 229.000 hab.)
+   Total real (corrigido): 70,350 casos acumulados
+
+   (Nota: comparação mais válida = Lockdown Reativo vs real,
+    pois São Leopoldo adotou restrições durante o período.)
+
+   Sem Controle                        | Simulado: 24,634 | Escalado:  535,569 | Real:   70,350 | Erro relativo: 661.3%
+   Lockdown Reativo                    | Simulado:  1,040 | Escalado:   22,620 | Real:   70,350 | Erro relativo: 67.8% ← referência metodológica
+   Gêmeo Digital (Proposto)            | Simulado:  9,283 | Escalado:  201,830 | Real:   70,350 | Erro relativo: 186.9%
+
+   ❌ Divergência alta — verificar fator de subnotificação
+
+──────────────────────────────────────────────────────────────────────
+⏱️  ANÁLISE 2 — TIMING DE ATIVAÇÃO
+──────────────────────────────────────────────────────────────────────
+   Pico real:  dia 103 — 748 casos/dia (corrigido)
+
+   Sem Controle                        | Pico simulado: dia  36 (-67d) | Lockdown ativado: não ativado
+   Lockdown Reativo                    | Pico simulado: dia  22 (-81d) | Lockdown ativado: dia  13 (-90d em relação ao pico real)
+   Gêmeo Digital (Proposto)            | Pico simulado: dia  47 (-56d) | Lockdown ativado: dia   1 (-102d em relação ao pico real)
+
+   Lockdown teria sido ativado 90 dias ANTES do pico real
+      → Modelo proativo: resposta antecipada ao pico
+
+   ==================================================
+   RESULTADO CHAVE -- ANTECIPACAO DE RESPOSTA
+   Ativacao simulada:  dia 13
+   Pico real (SL):     dia 103
+   Antecipacao:        90 dias (~3 meses)
+   -> Modelo proativo vs sistema reativo real
+   ==================================================
+
+
+──────────────────────────────────────────────────────────────────────
+📊 ANÁLISE 3 — SOBREPOSIÇÃO DE CURVAS
+──────────────────────────────────────────────────────────────────────
+
+   ✅ Gráfico salvo: output\11_simulacao_vs_real.png
+   ✅ Resumo salvo: output\validacao_dados_reais.csv
+
+======================================================================
+
+
+[2] ANÁLISE DE SENSIBILIDADE...
+
+
+[1/4] Testando Lockdown Reativo com capacity_limit=0.005
+
+[2/4] Testando Lockdown Reativo com capacity_limit=0.01
+
+[3/4] Testando Lockdown Reativo com capacity_limit=0.02
+
+[4/4] Testando Lockdown Reativo com capacity_limit=0.05
+
+[1/5] Testando Gêmeo Digital com risk_threshold=0.5
+
+[2/5] Testando Gêmeo Digital com risk_threshold=0.6
+
+[3/5] Testando Gêmeo Digital com risk_threshold=0.7
+
+[4/5] Testando Gêmeo Digital com risk_threshold=0.8
+
+[5/5] Testando Gêmeo Digital com risk_threshold=0.9
+
+✅ Gráfico de sensibilidade salvo: output/01_sensitivity_analysis.png
+
+====================================================================================================
+📊 RESUMO DA ANÁLISE DE SENSIBILIDADE
+====================================================================================================
+
+🔴 LOCKDOWN GLOBAL — Variando capacity_limit:
+ parameter_value  mean_infections   mean_pdr  mean_mobility
+           0.005            265.9 3466613.60      36.671708
+           0.010            499.6 3413286.50      41.737783
+           0.020           1008.8 3350976.35      47.657247
+           0.050           2332.2 3266562.90      55.676524
+
+🟢 GÊMEO DIGITAL — Variando risk_threshold:
+ parameter_value  mean_infections   mean_pdr  mean_mobility
+             0.5          2695.30  639462.50     305.251063
+             0.6          3678.90  772593.55     292.603613
+             0.7          4186.45  814136.80     288.657004
+             0.8          4741.45  926487.60     277.983678
+             0.9          5330.65 1027735.60     268.365118
+
+🎯 INSIGHTS:
+   Configuração ÓTIMA (Gêmeo Digital): risk_threshold = 0.5
+   → Infecções: 2,695
+   → PDR (dias restrição): 639,462
+   (critério: menor score composto — minimiza infecções + PDR)
+
+====================================================================================================
+
+
+[3] OTIMIZAÇÃO MULTIOBJETIVO + CONTRAFACTUAIS...
+
+  3a. Otimização Multiobjetivo
+
+
+🔄 Grid Search: Lockdown Reativo × 4 parâmetros
+
+   [1/4] capacity_limit=0.0050
+   [2/4] capacity_limit=0.0100
+   [3/4] capacity_limit=0.0200
+   [4/4] capacity_limit=0.0500
+
+🔄 Grid Search: Gêmeo Digital × 5 parâmetros
+
+   [1/5] risk_threshold=0.5000
+   [2/5] risk_threshold=0.6000
+   [3/5] risk_threshold=0.7000
+   [4/5] risk_threshold=0.8000
+   [5/5] risk_threshold=0.9000
+
+[OK] Fronteira Pareto (2D) salva: output/02_pareto_frontier_3d.png
+✅ Heatmaps de otimização salvos: output/03_optimization_heatmaps.png
+
+====================================================================================================
+🏆 RESULTADOS DE OTIMIZAÇÃO — PONTOS ÓTIMOS
+   [beta padrão Covasim = 0.016]
+====================================================================================================
+
+🔴 LOCKDOWN GLOBAL — Configuração Ótima
+   capacity_limit = 0.0050
+   Infecções: 265
+   PDR: 3,466,613
+   Mobilidade: 36
+   Score composto: 0.5139
+
+🟢 GÊMEO DIGITAL — Configuração Ótima
+   risk_threshold = 0.50
+   Infecções: 2,695
+   PDR: 639,462
+   Mobilidade: 305
+   Score composto: 0.4511
+
+💡 COMPARAÇÃO
+   PDR: Gêmeo reduz 81.6% vs Lockdown
+   Infecções: Gêmeo aumenta +913.7% vs Lockdown
+   Mobilidade: Gêmeo ganha +732.4% vs Lockdown
+
+====================================================================================================
+
+
+  3b. Cenários Contrafactuais
+
+
+🔄 Cenário: baseline
+
+   Baseline (Ideal)
+
+   Baseline (Ideal)
+
+   Baseline (Ideal)
+
+🔄 Cenário: winter
+
+   Inverno (+Transmissão)
+
+   Inverno (+Transmissão)
+
+   Inverno (+Transmissão)
+
+🔄 Cenário: low_adherence
+
+   Adesão Baixa (70%)
+
+   Adesão Baixa (70%)
+
+   Adesão Baixa (70%)
+
+🔄 Cenário: delayed_response_3days
+
+   Resposta Atrasada (3 dias)
+
+   Resposta Atrasada (3 dias)
+
+   Resposta Atrasada (3 dias)
+
+🔄 Cenário: delayed_response_7days
+
+   Resposta Atrasada (7 dias)
+
+   Resposta Atrasada (7 dias)
+
+   Resposta Atrasada (7 dias)
+
+🔄 Cenário: worst_case
+
+   Pior Caso (Inverno + Baixa Adesão + 7d delay)
+
+   Pior Caso (Inverno + Baixa Adesão + 7d delay)
+
+   Pior Caso (Inverno + Baixa Adesão + 7d delay)
+
+✅ Gráfico de contrafactuais salvo: output/04_contrafactual_robustness.png
+
+========================================================================================================================
+🔬 ANÁLISE DE ROBUSTEZ — CENÁRIOS CONTRAFACTUAIS
+========================================================================================================================
+
+├─ Baseline (Ideal)
+│
+│  Sem Controle                   | Inf: 10,456 | PDR:        0 | Mob:    366 | Hosp: 0.2490x | Rev:  0
+│  Lockdown Reativo               | Inf:    499 | PDR: 3,413,286 | Mob:     41 | Hosp: 0.0131x | Rev:  2
+│  Gêmeo Digital                  | Inf:  4,186 | PDR:  814,136 | Mob:    288 | Hosp: 0.1092x | Rev:  4
+│
+
+├─ Inverno (+Transmissão)
+│
+│  Sem Controle                   | Inf: 10,456 | PDR:        0 | Mob:    292 | Hosp: 0.2490x | Rev:  0
+│  Lockdown Reativo               | Inf:    627 | PDR: 3,394,512 | Mob:     21 | Hosp: 0.0164x | Rev:  2
+│  Gêmeo Digital                  | Inf:  4,186 | PDR:  814,136 | Mob:    215 | Hosp: 0.1092x | Rev:  4
+│
+
+├─ Adesão Baixa (70%)
+│
+│  Sem Controle                   | Inf: 10,484 | PDR:        0 | Mob:    366 | Hosp: 0.2500x | Rev:  0
+│  Lockdown Reativo               | Inf:    509 | PDR: 3,410,724 | Mob:     41 | Hosp: 0.0134x | Rev:  2
+│  Gêmeo Digital                  | Inf:  4,810 | PDR: 1,002,148 | Mob:    270 | Hosp: 0.1258x | Rev:  7
+│
+
+├─ Resposta Atrasada (3 dias)
+│
+│  Sem Controle                   | Inf: 10,505 | PDR:        0 | Mob:    363 | Hosp: 0.2526x | Rev:  0
+│  Lockdown Reativo               | Inf:    501 | PDR: 3,407,684 | Mob:     39 | Hosp: 0.0133x | Rev:  2
+│  Gêmeo Digital                  | Inf:  4,180 | PDR:  815,072 | Mob:    285 | Hosp: 0.1104x | Rev:  3
+│
+
+├─ Resposta Atrasada (7 dias)
+│
+│  Sem Controle                   | Inf: 10,487 | PDR:        0 | Mob:    359 | Hosp: 0.2557x | Rev:  0
+│  Lockdown Reativo               | Inf:    520 | PDR: 3,396,351 | Mob:     36 | Hosp: 0.0136x | Rev:  2
+│  Gêmeo Digital                  | Inf:  4,138 | PDR:  824,839 | Mob:    280 | Hosp: 0.1103x | Rev:  3
+│
+
+├─ Pior Caso (Inverno + Baixa Adesão + 7d delay)
+│
+│  Sem Controle                   | Inf: 10,501 | PDR:        0 | Mob:    287 | Hosp: 0.2564x | Rev:  0
+│  Lockdown Reativo               | Inf:    648 | PDR: 3,385,323 | Mob:     16 | Hosp: 0.0172x | Rev:  2
+│  Gêmeo Digital                  | Inf:  4,824 | PDR: 1,005,895 | Mob:    191 | Hosp: 0.1286x | Rev:  8
+│
+
+========================================================================================================================
+
+
+==========================================================================================
+  MÉTRICAS ADICIONAIS DE QUALIDADE (Nível 2)
+==========================================================================================
+  Política                          Ocup. Hosp. (média)   Dias Hotspot   Reversões
+  --------------------------------------------------------------------------------
+  Sem Controle                                   0.2490           277           0
+  Lockdown Reativo                               0.0131             0           2
+  Gêmeo Digital (Proposto)                       0.1094             1           4
+
+  Menor carga hospitalar: Lockdown Reativo (0.0131)
+==========================================================================================
+
+
+✅ Gráfico Level 2 salvo: output/06_level2_metrics.png
+
+[4] CAMADA ESPACIAL + POLÍTICA ADAPTATIVA + ROBUSTEZ...
+
+  4a. Camada Espacial Avançada
+
+     Zonas criadas: 5
+     Centro (Z0):   40%
+
+✅ Mapa urbano salvo: output/08_spatial_geography.png
+     ✅ 08_spatial_geography.png
+
+  4b. Política Adaptativa Temporal
+
+     Beta em uso: calibrado (0.038665)
+     Simulando política: adaptive...
+     Simulando política: lockdown...
+     Simulando política: risk_targeted...
+
+======================================================================
+RESUMO COMPARATIVO: POLÍTICA ADAPTATIVA vs POLÍTICAS FIXAS
+Beta utilizado: calibrado (0.038665)
+======================================================================
+
+ADAPTATIVA....................
+  Pico de infectados ativos:       3,633
+  Infecções totais (AUC):         99,865
+  Média diária em quarentena:      2,876
+  Total quarentenas (PDR):     1,047,016
+  Pico ocupação hospital:           3.6%
+
+LOCKDOWN......................
+  Pico de infectados ativos:       3,385
+  Infecções totais (AUC):         99,522
+  Média diária em quarentena:      4,659
+  Total quarentenas (PDR):     1,695,785
+  Pico ocupação hospital:           3.4%
+
+GÊMEO DIGITAL.................
+  Pico de infectados ativos:       3,639
+  Infecções totais (AUC):         99,867
+  Média diária em quarentena:      2,863
+  Total quarentenas (PDR):     1,042,004
+  Pico ocupação hospital:           3.6%
+
+======================================================================
+
+GANHO DA POLÍTICA ADAPTATIVA vs LOCKDOWN:
+  PDR (quarentenas totais): +38.3% (negativo = menos restrição)
+  Pico de infecções:        +7.3% (negativo = melhor controle)
+
+GANHO DA POLÍTICA ADAPTATIVA vs GÊMEO DIGITAL:
+  PDR (quarentenas totais): -0.5%
+
+     Gráfico salvo: output/09_adaptive_policy_comparison.png
+     ✅ 09_adaptive_policy_comparison.png
+
+  4c. Análise de Robustez e Justiça
+
+   Testando ruído GPS: 0.0m...
+   Testando ruído GPS: 50m...
+   Testando ruído GPS: 100m...
+   Testando ruído GPS: 150m...
+   Testando ruído GPS: 200m...
+
+======================================================================
+ANÁLISE DE ROBUSTEZ: IMPACTO DE RUÍDO DE SENSORES
+======================================================================
+
+      Ruído GPS    Gini Quar     Gini Inf    Gini Óbitos
+---------------------------------------------------------
+           0.0m        0.023        0.007          0.049
+          50.0m        0.025        0.008          0.049
+         100.0m        0.019        0.015          0.072
+         150.0m        0.026        0.015          0.065
+         200.0m        0.017        0.014          0.077
+
+======================================================================
+CONCLUSÕES:
+======================================================================
+
+Mudança em Gini (sem ruído → ruído máximo 200m):
+  Quarentenas: -0.005 (ESTÁVEL/MELHOR)
+  Infecções:   +0.007  (ESTÁVEL/MELHOR)
+  Óbitos:      +0.028  (PIOR)
+
+✅ ROBUSTO: Sistema mantém equidade mesmo com ruído de até 200m de GPS
+
+     Gráfico salvo: output/10_robustness_fairness_analysis.png
+     ✅ 10_robustness_fairness_analysis.png
+
+======================================================================
+  SIMULAÇÃO CONCLUÍDA — PIPELINE COMPLETO
+======================================================================
+
+  Beta padrão  (H1/H2/H3): 0.016  → 00_dashboard_beta_padrao.png
+  Beta calibrado (São Leopoldo): 0.038665 → 00_dashboard_beta_calibrado.png
+  Comparação lado a lado       → 12_comparacao_beta_padrao_vs_calibrado.png
+  Fator subnotificação: 7x (aplicado nos dados reais)
+  Rodadas Monte Carlo por política: 20
+  Populações simuladas: 10,000 agentes
+  Duração: 365 dias

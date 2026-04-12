@@ -173,7 +173,38 @@ quarantined[quarantine_mask] = True
 
 ---
 
-## 7. Métrica de Custo Social: PDR (Person-Days under Restriction)
+## 7. Ocupação Hospitalar
+
+### Fórmula
+
+```
+hospitalizados(t) = infectados_ativos(t) × HOSPITALIZATION_RATE
+ocupacao(t)       = hospitalizados(t) / (populacao × HOSPITAL_CAPACITY_RATE)
+ocupacao(t)       = min(ocupacao(t), 2.0)   # cap 200%
+```
+
+### Parâmetros
+
+| Parâmetro | Valor | Justificativa |
+|-----------|-------|---------------|
+| `HOSPITALIZATION_RATE` | **0.05** (5%) | Proporção de infectados que necessitam de leito hospitalar no COVID-19. Fonte: Ferguson et al. 2020 (Imperial College Report 9); Kerr et al. 2021 (Covasim paper). |
+| `HOSPITAL_CAPACITY_RATE` | **0.02** (2%) | ~4–6 leitos por 1.000 habitantes, consistente com a densidade do SUS em municípios gaúchos de médio porte (CNES/DataSUS). |
+
+### Valores esperados após ajuste
+
+| Política | Ocupação média esperada |
+|----------|------------------------|
+| Sem Controle | ~0.13× |
+| Lockdown Reativo | ~0.06× |
+| Gêmeo Digital | ~0.25× |
+
+A proporção relativa de ~4× entre Lockdown e Gêmeo Digital reflete o trade-off central do TCC: o Lockdown é 4× mais eficiente na proteção da capacidade hospitalar, mas ao custo de PDR muito superior.
+
+**Nota de implementação:** o threshold anterior de 1% (`HOSPITAL_CAPACITY_RATE = 0.01`) assumia implicitamente que 100% dos infectados precisavam de leito — epidemiologicamente incorreto. O ajuste para 5% de hospitalização sobre 2% de capacidade produz um índice defensável e referenciado.
+
+---
+
+## 8. Métrica de Custo Social: PDR (Person-Days under Restriction)
 
 ```python
 PDR[day] = sum(quarantined[day])

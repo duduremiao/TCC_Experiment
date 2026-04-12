@@ -56,7 +56,7 @@ class EpidemiologicalCalibration:
 
     pop_size : int
         Tamanho da população real da cidade calibrada.
-        Padrão: 229000 (São Leopoldo/RS — IBGE)
+        Padrão: 217409 (São Leopoldo/RS — IBGE)
     """
 
     def __init__(

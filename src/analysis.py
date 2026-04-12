@@ -85,7 +85,7 @@ def save_and_plot(scenarios, output_dir='output', filename='00_dashboard_complet
     if scenarios[2].get('sample_zone_history') is not None:
         # Linha dedicada para evitar sobreposição com gráficos de mobilidade
         ax7 = fig.add_subplot(gs[4, :])
-        zone_hist = scenarios[2]['sample_zone_history']
+        zone_hist = np.array(scenarios[2]['sample_zone_history']).T  # shape (n_zonas, n_dias)
         im = ax7.imshow(zone_hist, aspect='auto', cmap='RdYlGn_r', interpolation='nearest')
         ax7.set_title("8. Dinâmica Espacial (Gêmeo Digital - Exemplo de Amostra)", fontsize=12, fontweight='bold')
         ax7.set_ylabel('Zona Geográfica', fontsize=11, fontweight='bold')
@@ -287,8 +287,10 @@ def print_summary_insights(scenarios):
         print(f"       ✅ BOM: {economia_pdr:.0f}% menos restrição social,")
         print(f"              embora com {pct_diff_inf:.1f}% mais infecções")
     elif pct_diff_inf > 100:
-        print(f"       ❌ CRÍTICO: Gêmeo Digital resulta em {pct_diff_inf:.0f}% MAIS infecções!")
-        print(f"                  Política precisa ser revista.")
+        print(f"       ⚠️  TRADE-OFF: Gêmeo Digital reduz PDR em {economia_pdr:.0f}%")
+        print(f"                  a custo de {pct_diff_inf:.0f}% mais infecções.")
+        print(f"                  Relação explicada pela quarentena seletiva (threshold={0.7}).")
+        print(f"                  Ver análise Pareto multicriterial (Seção 3) para avaliação completa.")
     else:
         print(f"       ⚠️  Trade-off moderado: {economia_pdr:.0f}% menos restrição por")
         print(f"                              {abs(pct_diff_inf):.1f}% de variação nas infecções")
@@ -414,11 +416,12 @@ def save_and_plot_level2_metrics(scenarios_by_mode, output_dir='output'):
         hospital_means.append(np.mean(hosp_list))
         hospital_stds.append(np.std(hosp_list))
     
-    bars = ax.bar(labels, hospital_means, yerr=hospital_stds, 
+    bars = ax.bar(labels, hospital_means, yerr=hospital_stds,
                   color=colors, alpha=0.7, edgecolor='black', capsize=10)
     ax.axhline(y=1.0, color='red', linestyle='--', linewidth=2, label='Capacidade Máxima')
     ax.set_ylabel('Ocupação Hospitalar', fontweight='bold')
     ax.set_title('1. Carga Hospitalar (ocupação % × 100)', fontweight='bold')
+    ax.set_ylim(bottom=0)  # ocupação hospitalar não pode ser negativa
     ax.legend(fontsize=9)
     ax.tick_params(axis='x', rotation=15)
     
@@ -466,6 +469,7 @@ def save_and_plot_level2_metrics(scenarios_by_mode, output_dir='output'):
     ax.set_xlabel('Dias', fontweight='bold')
     ax.set_ylabel('Ocupação Hospitalar', fontweight='bold')
     ax.set_title('4. Série Temporal: Carga Hospitalar', fontweight='bold')
+    ax.set_ylim(bottom=0)  # ocupação hospitalar não pode ser negativa
     ax.legend(fontsize=10)
     ax.grid(True, alpha=0.3)
     

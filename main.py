@@ -56,7 +56,7 @@ from src.robustness_analysis import RobustnessTest
 # =========================================================
 
 N_RUNS = 20         # 20 para TCC final; reduzir para 5 apenas em testes rápidos
-POP_SL = 229000     # População de São Leopoldo/RS (IBGE)
+POP_SL = 217409     # População de São Leopoldo/RS (IBGE)
 DATA_PATH = 'data/sao_leopoldo_covid.csv'
 
 
@@ -130,6 +130,127 @@ def _print_beta_info(beta_calibrated):
     else:
         print(f"  BETA EM USO: 0.016 (padrão Covasim)")
     print("="*70 + "\n")
+
+
+def _run_beta_sweep(zone_assignment, output_dir='output'):
+    """
+    Curva de degradação do Gêmeo Digital por transmissibilidade (β).
+
+    Para cada β entre o padrão (0.016) e o calibrado (0.039), executa as
+    3 políticas com n_runs=10 e registra como infecções e PDR evoluem.
+
+    Identifica visualmente o β crítico onde o Gêmeo Digital começa a perder
+    vantagem relativa frente ao Lockdown — transformando a limitação em
+    descoberta quantificada.
+
+    Salva:
+        output/13_degradacao_beta_sweep.png
+        output/beta_sweep_results.csv
+    """
+    import matplotlib.pyplot as plt
+    import pandas as pd
+    import os
+
+    os.makedirs(output_dir, exist_ok=True)
+
+    BETA_PADRAO    = 0.016
+    BETA_CALIBRADO = 0.039
+    betas = [0.016, 0.020, 0.025, 0.030, 0.035, 0.039]
+
+    policies = [
+        ('no_action',       'Sem Controle'),
+        ('lockdown_global', 'Lockdown Reativo'),
+        ('risk_targeted',   'Gemeo Digital (Proposto)'),
+    ]
+    colors = ['blue', 'orange', 'green']
+
+    print("\n[1c] CURVA DE DEGRADACAO POR BETA...\n")
+
+    records = []
+    results_by_policy = {
+        label: {'betas': [], 'infections': [], 'pdr': []}
+        for _, label in policies
+    }
+
+    for beta in betas:
+        print(f"  beta_sweep: b = {beta:.3f}")
+        for policy_name, label in policies:
+            res = run_monte_carlo(
+                policy_name, label,
+                n_runs=10,
+                beta_calibrated=beta,
+                zone_assignment=zone_assignment
+            )
+            results_by_policy[label]['betas'].append(beta)
+            results_by_policy[label]['infections'].append(res['mean_inf_total'])
+            results_by_policy[label]['pdr'].append(res['mean_pdr_total'])
+            records.append({
+                'beta':             beta,
+                'policy':           label,
+                'mean_infections':  res['mean_inf_total'],
+                'mean_pdr':         res['mean_pdr_total'],
+            })
+
+    # Salvar CSV
+    df = pd.DataFrame(records)
+    df.to_csv(f'{output_dir}/beta_sweep_results.csv', index=False)
+    print(f"  CSV salvo: {output_dir}/beta_sweep_results.csv")
+
+    # Resumo terminal
+    print("\n" + "=" * 70)
+    print("  RESULTADO — CURVA DE DEGRADACAO POR BETA")
+    print("=" * 70)
+    print(f"  {'β':>6}  {'Sem Controle':>14}  {'Lockdown':>14}  {'Gemeo Digital':>14}")
+    print("  " + "-" * 54)
+    for beta in betas:
+        row = {p: None for p in [label for _, label in policies]}
+        for _, label in policies:
+            vals = results_by_policy[label]
+            idx = vals['betas'].index(beta)
+            row[label] = vals['infections'][idx]
+        vals_line = "  ".join(
+            f"{int(row[label]):>14,}" for _, label in policies
+        )
+        print(f"  {beta:>6.3f}  {vals_line}")
+    print("=" * 70 + "\n")
+
+    # Plotar
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+    fig.suptitle(
+        'Curva de Degradacao do Gemeo Digital por Transmissibilidade (β)',
+        fontsize=13, fontweight='bold'
+    )
+
+    for (_, label), color in zip(policies, colors):
+        data = results_by_policy[label]
+        ax1.plot(data['betas'], data['infections'], 'o-',
+                 color=color, linewidth=2.5, markersize=7, label=label)
+        ax2.plot(data['betas'], data['pdr'], 'o-',
+                 color=color, linewidth=2.5, markersize=7, label=label)
+
+    for ax in (ax1, ax2):
+        ax.axvline(x=BETA_PADRAO, color='gray', linestyle='--', linewidth=1.5,
+                   label=f'β padrão Covasim ({BETA_PADRAO})')
+        ax.axvline(x=BETA_CALIBRADO, color='darkred', linestyle='--', linewidth=1.5,
+                   label=f'β São Leopoldo/RS ({BETA_CALIBRADO})')
+        ax.axvspan(BETA_PADRAO, BETA_CALIBRADO, alpha=0.07, color='orange',
+                   label='Regime de transmissão acelerada')
+        ax.set_xlabel('Taxa de transmissão (β)', fontweight='bold', fontsize=11)
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=9)
+
+    ax1.set_ylabel('Total de Infecções', fontweight='bold', fontsize=11)
+    ax1.set_title('Infecções × β\n(Gemeo Digital degrada mais rapido que Lockdown)',
+                  fontweight='bold')
+
+    ax2.set_ylabel('PDR — Person-Days under Restriction', fontweight='bold', fontsize=11)
+    ax2.set_title('Custo Social × β\n(PDR do Lockdown cresce com β)',
+                  fontweight='bold')
+
+    plt.tight_layout()
+    plt.savefig(f'{output_dir}/13_degradacao_beta_sweep.png', dpi=300, bbox_inches='tight')
+    print(f"  Grafico salvo: {output_dir}/13_degradacao_beta_sweep.png")
+    plt.close()
 
 
 # =========================================================
@@ -222,6 +343,7 @@ def main():
             beta_calibrated=beta_calibrated
         )
 
+        _run_beta_sweep(zone_assignment)
         compare_with_real_data(scenarios_calibrated, csv_path=DATA_PATH)
     else:
         scenarios_calibrated = None
@@ -236,11 +358,15 @@ def main():
     # =========================================================
     print("\n[2] ANÁLISE DE SENSIBILIDADE...\n")
 
+    # beta_calibrated=None fixo: sensibilidade varia threshold/capacity_limit,
+    # não o regime epidemiológico — β padrão isola o efeito dos parâmetros de controle.
     df_lockdown = run_sensitivity_analysis(
-        'lockdown_global', 'Lockdown Reativo', n_runs=N_RUNS
+        'lockdown_global', 'Lockdown Reativo', n_runs=N_RUNS,
+        beta_calibrated=None
     )
     df_risk = run_sensitivity_analysis(
-        'risk_targeted', 'Gêmeo Digital', n_runs=N_RUNS
+        'risk_targeted', 'Gêmeo Digital', n_runs=N_RUNS,
+        beta_calibrated=None
     )
 
     df_lockdown.to_csv('output/sensitivity_lockdown.csv', index=False)
@@ -270,7 +396,8 @@ def main():
     plot_optimization_heatmaps(df_opt_lockdown, df_opt_risk)
 
     results_opt = identify_pareto_optimal(df_opt_lockdown, df_opt_risk)
-    print_optimization_summary(results_opt)
+    # beta_used=None: otimização usa beta padrão (0.016) para comparabilidade interna
+    print_optimization_summary(results_opt, beta_used=None)
 
     print("\n  3b. Cenários Contrafactuais\n")
 

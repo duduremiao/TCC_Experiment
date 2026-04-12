@@ -368,7 +368,7 @@ def print_contrafactual_summary(results_by_scenario):
                   f"Inf: {int(row['mean_infections']):6,} | " +
                   f"PDR: {int(row['mean_pdr']):8,} | " +
                   f"Mob: {int(row['mean_mobility']):6,} | " +
-                  f"Hosp: {row['mean_hospital_occupancy']:.2f}x | " +
+                  f"Hosp: {row['mean_hospital_occupancy']:.4f}x | " +
                   f"Rev: {int(row['mean_policy_reversals']):2}")
         
         print(f"│")
@@ -378,6 +378,5 @@ def print_contrafactual_summary(results_by_scenario):
 
 if __name__ == '__main__':
     print("\n🧪 TESTE: Contrafactual Scenarios Module\n")
-    print("Cenários disponíveis:")
     for key, scenario in CONTRAFACTUAL_SCENARIOS.items():
         print(f"  • {key}: {scenario.name}")

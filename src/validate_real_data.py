@@ -16,10 +16,10 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import os
 
-# Proporção entre população simulada (10.000) e real de São Leopoldo (229.000)
-POP_REAL_SL = 229_000
+# Proporção entre população simulada (10.000) e real de São Leopoldo (217.409)
+POP_REAL_SL = 217_409
 POP_SIM     = 10_000
-ESCALA      = POP_REAL_SL / POP_SIM   # ≈ 22.9
+ESCALA      = POP_REAL_SL / POP_SIM   # ≈ 21.7
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -90,7 +90,7 @@ def analyze_infection_scale(scenarios, df_real):
     print("\n" + "─" * 70)
     print("📏 ANÁLISE 1 — ESCALA DE INFECÇÕES (simulado × real)")
     print("─" * 70)
-    print(f"   Escala aplicada:        {ESCALA:.1f}× (10.000 → 229.000 hab.)")
+    print(f"   Escala aplicada:        {ESCALA:.1f}× (10.000 → 217.409 hab.)")
     print(f"   Total real (corrigido): {total_real:,} casos acumulados")
     print()
 
@@ -182,11 +182,23 @@ def analyze_policy_timing(scenarios, df_real):
     lockdown_sc = next((r for k, r in results.items() if 'Lockdown' in k), None)
     if lockdown_sc and lockdown_sc['dia_lockdown'] is not None:
         delta = lockdown_sc['dia_lockdown'] - dia_pico_real
+        dia_ativ = lockdown_sc['dia_lockdown']
+        antecipacao = abs(delta)
+
         if delta < 0:
-            print(f"\n   ✅ Lockdown teria sido ativado {abs(delta)} dias ANTES do pico real")
+            print(f"\n   Lockdown teria sido ativado {antecipacao} dias ANTES do pico real")
             print("      → Modelo proativo: resposta antecipada ao pico")
+
+            sep = "=" * 50
+            print(f"\n   {sep}")
+            print("   RESULTADO CHAVE -- ANTECIPACAO DE RESPOSTA")
+            print(f"   Ativacao simulada:  dia {dia_ativ}")
+            print(f"   Pico real (SL):     dia {dia_pico_real}")
+            print(f"   Antecipacao:        {antecipacao} dias (~{antecipacao // 30} meses)")
+            print("   -> Modelo proativo vs sistema reativo real")
+            print(f"   {sep}\n")
         else:
-            print(f"\n   ⚠️  Lockdown teria sido ativado {delta} dias APÓS o pico real")
+            print(f"\n   Lockdown teria sido ativado {delta} dias APOS o pico real")
             print("      → Modelo reativo: resposta tardia ao pico")
 
     return results
@@ -251,15 +263,56 @@ def plot_simulation_vs_real(scenarios, df_real, output_dir='output'):
                  fontweight='bold')
     ax.grid(True, alpha=0.3)
 
-    # Marca pico real
+    # Marca pico real e ativação simulada — argumento central do TCC
     dia_pico_real, val_pico_real = _find_real_peak(df_real)
-    ax2.axvline(x=dia_pico_real, color='navy', linestyle='--',
-                linewidth=1.5, alpha=0.6, label=f'Pico real (dia {dia_pico_real})')
+
+    # Identifica o cenário Lockdown para calcular dia de ativação
+    lockdown_sc = next((sc for sc in scenarios if 'Lockdown' in sc['label']), None)
+    dia_ativacao = _find_lockdown_activation_day(lockdown_sc) if lockdown_sc else None
+
+    # Linha do pico real (vermelho)
+    ax.axvline(x=dia_pico_real, color='red', linestyle='--',
+               linewidth=2, alpha=0.8, label=f'Pico real SL (dia {dia_pico_real})')
+
+    # Linha de ativação simulada (verde) + anotação da antecipação
+    if dia_ativacao is not None and dia_ativacao < dia_pico_real:
+        antecipacao = dia_pico_real - dia_ativacao
+        ax.axvline(x=dia_ativacao, color='green', linestyle='--',
+                   linewidth=2, alpha=0.8,
+                   label=f'Ativacao simulada (dia {dia_ativacao})')
+
+        # Seta horizontal dupla entre ativação e pico
+        y_arrow = ax.get_ylim()[1] * 0.88
+        ax.annotate(
+            '',
+            xy=(dia_pico_real, y_arrow),
+            xytext=(dia_ativacao, y_arrow),
+            arrowprops=dict(arrowstyle='<->', color='black', lw=2)
+        )
+        ax.text(
+            (dia_ativacao + dia_pico_real) / 2,
+            y_arrow * 1.03,
+            f'{antecipacao} dias de antecipacao',
+            ha='center', va='bottom', fontsize=9, fontweight='bold',
+            color='black',
+            bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.8)
+        )
 
     # Legendas combinadas
     lines1, labels1 = ax.get_legend_handles_labels()
     lines2, labels2 = ax2.get_legend_handles_labels()
     ax.legend(lines1 + lines2, labels1 + labels2, fontsize=9, loc='upper right')
+
+    # Nota metodológica: explica a discrepância do cenário Sem Controle
+    nota = (
+        "Nota: 'Sem Controle' supera os dados reais em ~700%\n"
+        "pois São Leopoldo adotou restrições. Apenas o\n"
+        "Lockdown Reativo tem validade metodológica neste confronto."
+    )
+    ax.text(0.01, 0.97, nota, transform=ax.transAxes,
+            fontsize=8, verticalalignment='top',
+            bbox=dict(boxstyle='round,pad=0.4', facecolor='lightyellow',
+                      edgecolor='goldenrod', alpha=0.9))
 
     # ── Plot 2: Casos acumulados simulados × reais ───────────────────────────
     ax = axes[1]

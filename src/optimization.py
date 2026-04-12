@@ -13,15 +13,10 @@ import numpy as np
 import pandas as pd
 from itertools import product
 import matplotlib.pyplot as plt
-from scipy.spatial import ConvexHull
-from mpl_toolkits.mplot3d import Axes3D
-
 from src.config import (
     RISK_THRESHOLDS_GRID,
     CAPACITY_LIMITS_GRID,
     SEED,
-    POP_SIZE,
-    DURATION
 )
 from src.simulation import run_scenario
 
@@ -203,62 +198,59 @@ def run_2d_parameter_sweep(policy_type, label, risk_grid=None, capacity_grid=Non
 
 def plot_pareto_frontier_3d(df_lockdown, df_risk, output_dir='output'):
     """
-    Plota fronteira de Pareto 3D.
-    
-    Eixos:
-    - X: PDR (custo social) — minimizar
-    - Y: Infecções — minimizar
-    - Z: Mobilidade — maximizar
-    
-    Parâmetros:
-    -----------
-    df_lockdown : DataFrame
-        Resultados do sweep para lockdown_global
-    
-    df_risk : DataFrame
-        Resultados do sweep para risk_targeted
-    
-    output_dir : str
-        Diretório de saída
+    Plota fronteira de Pareto em dois planos 2D (mais legível em PDF/impressão):
+    - Esquerda:  Infecções × PDR
+    - Direita:   PDR × Mobilidade
     """
-    
     import os
     if not os.path.exists(output_dir):
         os.makedirs(output_dir)
-    
-    fig = plt.figure(figsize=(14, 10))
-    ax = fig.add_subplot(111, projection='3d')
-    
-    # Lockdown
-    ax.scatter(df_lockdown['mean_pdr'], 
-              df_lockdown['mean_infections'],
-              df_lockdown['mean_mobility'],
-              c='red', s=100, marker='s', alpha=0.7, label='Lockdown', 
-              edgecolors='black', linewidth=1.5)
-    
-    # Risk Targeted
-    ax.scatter(df_risk['mean_pdr'],
-              df_risk['mean_infections'],
-              df_risk['mean_mobility'],
-              c='green', s=100, marker='^', alpha=0.7, label='Gêmeo Digital',
-              edgecolors='black', linewidth=1.5)
-    
-    # Labels
-    ax.set_xlabel('PDR (Custo Social) →', fontweight='bold', fontsize=11)
-    ax.set_ylabel('Infecções Totais →', fontweight='bold', fontsize=11)
-    ax.set_zlabel('Mobilidade Acumulada →', fontweight='bold', fontsize=11)
-    ax.set_title('Fronteira de Pareto — 3 Objetivos\n(PDR ↓ | Infecções ↓ | Mobilidade ↑)', 
-                 fontsize=12, fontweight='bold', pad=20)
-    
-    ax.legend(fontsize=11, loc='upper left')
-    ax.grid(True, alpha=0.3)
-    
-    # Rotacionar para melhor visualização
-    ax.view_init(elev=20, azim=45)
-    
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+    fig.suptitle(
+        'Fronteira de Pareto — 2 Planos Objetivos\n(PDR ↓ | Infecções ↓ | Mobilidade ↑)',
+        fontsize=13, fontweight='bold'
+    )
+
+    kw_lock = dict(c='red',   s=120, marker='s', alpha=0.8,
+                   edgecolors='black', linewidth=1.5, label='Lockdown')
+    kw_risk = dict(c='green', s=120, marker='^', alpha=0.8,
+                   edgecolors='black', linewidth=1.5, label='Gêmeo Digital')
+
+    # ── Plano 1: Infecções × PDR ──────────────────────────────────────────────
+    ax1.scatter(df_lockdown['mean_pdr'], df_lockdown['mean_infections'], **kw_lock)
+    ax1.scatter(df_risk['mean_pdr'],     df_risk['mean_infections'],     **kw_risk)
+    ax1.set_xlabel('PDR — Person-Days under Restriction (Custo Social) →',
+                   fontweight='bold', fontsize=10)
+    ax1.set_ylabel('Total de Infecções →', fontweight='bold', fontsize=10)
+    ax1.set_title('Plano 1: Infecções × PDR\n(canto inferior esquerdo = melhor)',
+                  fontweight='bold')
+    ax1.legend(fontsize=10)
+    ax1.grid(True, alpha=0.3)
+    # Seta indicando região ideal
+    ax1.annotate('← Ideal\n(menor PDR\n+ menos inf.)',
+                 xy=(0.05, 0.08), xycoords='axes fraction',
+                 fontsize=8, color='navy', style='italic',
+                 bbox=dict(boxstyle='round,pad=0.3', facecolor='lightyellow', alpha=0.8))
+
+    # ── Plano 2: PDR × Mobilidade ─────────────────────────────────────────────
+    ax2.scatter(df_lockdown['mean_pdr'], df_lockdown['mean_mobility'], **kw_lock)
+    ax2.scatter(df_risk['mean_pdr'],     df_risk['mean_mobility'],     **kw_risk)
+    ax2.set_xlabel('PDR — Person-Days under Restriction (Custo Social) →',
+                   fontweight='bold', fontsize=10)
+    ax2.set_ylabel('Mobilidade Acumulada ↑', fontweight='bold', fontsize=10)
+    ax2.set_title('Plano 2: PDR × Mobilidade\n(canto superior esquerdo = melhor)',
+                  fontweight='bold')
+    ax2.legend(fontsize=10)
+    ax2.grid(True, alpha=0.3)
+    ax2.annotate('← Ideal\n(menor PDR\n+ maior mob.)',
+                 xy=(0.02, 0.55), xycoords='axes fraction',
+                 fontsize=8, color='navy', style='italic',
+                 bbox=dict(boxstyle='round,pad=0.3', facecolor='lightyellow', alpha=0.8))
+
     plt.tight_layout()
     plt.savefig(f'{output_dir}/02_pareto_frontier_3d.png', dpi=300, bbox_inches='tight')
-    print(f"\n✅ Fronteira Pareto 3D salva: {output_dir}/02_pareto_frontier_3d.png")
+    print(f"\n[OK] Fronteira Pareto (2D) salva: {output_dir}/02_pareto_frontier_3d.png")
     plt.close()
 
 
@@ -424,13 +416,24 @@ def identify_pareto_optimal(df_lockdown, df_risk):
     return results
 
 
-def print_optimization_summary(results_optimal):
+def print_optimization_summary(results_optimal, beta_used=None):
     """
     Imprime sumário de otimização.
+
+    Parâmetros:
+    -----------
+    results_optimal : dict
+        Resultado de identify_pareto_optimal()
+    beta_used : float or None
+        Beta de transmissão usado no sweep. None = padrão Covasim (0.016).
     """
-    
+
     print("\n" + "="*100)
     print("🏆 RESULTADOS DE OTIMIZAÇÃO — PONTOS ÓTIMOS")
+    if beta_used is not None:
+        print(f"   [beta calibrado = {beta_used:.6f} — São Leopoldo/RS]")
+    else:
+        print(f"   [beta padrão Covasim = 0.016]")
     print("="*100)
     
     print("\n🔴 LOCKDOWN GLOBAL — Configuração Ótima")

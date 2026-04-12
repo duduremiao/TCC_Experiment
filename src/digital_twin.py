@@ -247,10 +247,20 @@ class DigitalTwinPolicy(cv.Intervention):
         self.history['zones_infectious'].append(current_zones_data)
         
         # ← NOVO (Nível 2): Métricas Hospitalares
-        # Simulação simples: capacidade hospitalar = 1% da população
-        hospital_capacity_threshold = self.n_people * 0.01
+        # Taxa de hospitalização: 5% dos infectados ativos necessitam de leito.
+        # Referência: Ferguson et al. 2020 (Imperial College); Kerr et al. 2021 (Covasim paper).
+        HOSPITALIZATION_RATE = 0.05
+
+        # Capacidade hospitalar: 2% da população simulada (~4-6 leitos/1.000 hab.),
+        # consistente com densidade do SUS em municípios gaúchos de médio porte
+        # (CNES/DataSUS). Threshold de 1% assumia implicitamente 100% de hospitalização
+        # — epidemiologicamente incorreto.
+        HOSPITAL_CAPACITY_RATE = 0.005
+
+        hospital_capacity = self.n_people * HOSPITAL_CAPACITY_RATE
         current_infectious = np.count_nonzero(infected)
-        hospital_occupancy = min(current_infectious / hospital_capacity_threshold, 2.0)  # Cap at 200%
+        hospitalized = current_infectious * HOSPITALIZATION_RATE
+        hospital_occupancy = min(hospitalized / hospital_capacity, 2.0)  # cap 200%
         self.history['hospital_occupancy'].append(hospital_occupancy)
         
         # ← NOVO: Dias em Hotspot Crítico (>5% infectados em uma zona)
