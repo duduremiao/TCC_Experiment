@@ -2,8 +2,7 @@
 simulation.py — Motor de Simulação com Covasim
 
 Executa cenários individuais e Monte Carlo para as três políticas.
-Aceita beta calibrado via calibration.py para ancorar simulações
-em dados reais de São Leopoldo/RS.
+Aceita um β alternativo (beta_calibrated) para o cenário de alta transmissão.
 """
 
 import covasim as cv
