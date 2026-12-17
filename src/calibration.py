@@ -79,7 +79,7 @@ class EpidemiologicalCalibration:
         # Carregar ou gerar dados
         if real_data_csv and os.path.exists(real_data_csv):
             self.data_real = self._load_real_data(real_data_csv)
-            self.data_source = f"Real ({real_data_csv})"
+            self.data_source = f"arquivo {real_data_csv} (série sintética de fallback; ver data/README.md)"
         else:
             if real_data_csv:
                 print(f"  AVISO: {real_data_csv} não encontrado. Usando dados sintéticos.")

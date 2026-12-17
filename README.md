@@ -1,5 +1,21 @@
 # TCC_Experiment — Gêmeo Digital para Políticas Epidemiológicas
 
+> **Notes for readers of the article (Health Care Management Science submission)**
+>
+> - **Reproducing the results:** `pip install -r requirements.txt` (Python 3.11) and `python main.py`.
+>   A full run takes about 40 minutes. The urban zone layout is drawn without a fixed seed, so
+>   repeated runs differ slightly (around 1–2%) from the values in the article.
+> - **Data:** the series in `data/sao_leopoldo_covid.csv` is synthetic, not observed data; see
+>   [`data/README.md`](data/README.md). β = 0.038665 is used as a high-transmission scenario.
+>   The reported series for the municipality is in `data/sao_leopoldo_covid_real.csv`, for context.
+> - **Model behaviour as implemented:** once an agent (or, under lockdown, the whole population)
+>   enters quarantine, it stays quarantined until the end of the 365-day horizon; hotspots are
+>   flagged from the share of infectious agents per zone; hospital occupancy is reported as the
+>   annual mean (capped at 2.0 in the time series); total infections include reinfections
+>   (Covasim 3.1 models waning immunity); the GPS-noise/Gini analysis in
+>   `src/robustness_analysis.py` is a stylised model run outside Covasim.
+
+
 ## 1) Visão geral do projeto
 
 Este projeto implementa um **ambiente de simulação epidemiológica** para comparar estratégias de controle de surtos em três níveis de maturidade:

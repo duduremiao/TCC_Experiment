@@ -3,3 +3,7 @@ venv/
 output/
 #adicione ao gitignore todo o conteudo da pasta /__pycache__
 __pycache__/
+# ferramentas locais de desenvolvimento
+.claude/
+CLAUDE.md
+.venv/
