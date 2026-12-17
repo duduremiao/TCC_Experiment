@@ -130,6 +130,7 @@ def run_contrafactual_scenario(policy_name, label, scenario_key, n_runs=5):
     pdr_list = []
     mob_list = []
     hospital_list = []
+    hospital_peak_list = []
     hotspot_list = []
     reversals_list = []
     
@@ -147,6 +148,7 @@ def run_contrafactual_scenario(policy_name, label, scenario_key, n_runs=5):
         pdr_list.append(res['pdr_total'])
         mob_list.append(res['mobility_total'])
         hospital_list.append(np.mean(res.get('hospital_occupancy', [0])))
+        hospital_peak_list.append(res.get('hospital_peak', 0.0))
         hotspot_list.append(np.sum(res.get('days_in_hotspot_critical', [0])))
         reversals_list.append(res.get('policy_reversals', 0))
     
@@ -160,6 +162,7 @@ def run_contrafactual_scenario(policy_name, label, scenario_key, n_runs=5):
         'mean_mobility': np.mean(mob_list),
         'std_mobility': np.std(mob_list),
         'mean_hospital_occupancy': np.mean(hospital_list),
+        'mean_hospital_peak': np.mean(hospital_peak_list),
         'mean_days_critical_hotspot': np.mean(hotspot_list),
         'mean_policy_reversals': np.mean(reversals_list),
     }

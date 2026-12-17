@@ -57,3 +57,10 @@ Exemplo: 0.01 = 1% de sintomáticos triggereia lockdown
 # ===== PARÂMETROS PADRÃO DE RISCO =====
 DEFAULT_RISK_THRESHOLD = 0.7  # Valor padrão para policy risk_targeted
 DEFAULT_CAPACITY_LIMIT = 0.01  # Valor padrão para policy lockdown_global
+
+# ===== CORREÇÕES DO MODELO (versão para publicação) =====
+QUARANTINE_DAYS = 14          # Duração da quarentena individual (renovada enquanto risco > limiar)
+HOTSPOT_THRESHOLD = 0.02      # Zona vira hotspot se > 2% dos agentes estiverem em alto risco
+HOSPITALIZATION_RATE = 0.05   # 5% dos infectados ativos demandam leito
+HOSPITAL_CAPACITY_RATE = 0.005  # 5 leitos por 1.000 habitantes
+BETA_HIGH = 0.038665          # Cenário de alta transmissão (não é calibrado; ver README)

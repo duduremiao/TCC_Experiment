@@ -348,7 +348,8 @@ def print_level2_metrics(scenarios):
     print("  MÉTRICAS ADICIONAIS DE QUALIDADE (Nível 2)")
     print("="*90)
 
-    header = f"  {'Política':<30} {'Ocup. Hosp. (média)':>22} {'Dias Hotspot':>14} {'Reversões':>11}"
+    header = (f"  {'Política':<30} {'Ocup. média':>12} {'Ocup. pico':>11} "
+              f"{'Dias Hotspot':>14} {'Reversões':>11}")
     print(header)
     print("  " + "-" * (len(header) - 2))
 
@@ -358,12 +359,14 @@ def print_level2_metrics(scenarios):
         rev    = sc.get('policy_reversals', [0])
 
         hosp_mean   = float(np.mean(hosp))
+        # pico = média, entre rodadas, do pico de cada rodada
+        hosp_peak   = float(sc.get('mean_hospital_peak', np.max(hosp)))
         hotspot_sum = int(np.sum(hotspot))
         rev_total   = int(rev[-1]) if rev else 0
 
-        hosp_flag = " ⚠️  ACIMA DA CAPACIDADE" if hosp_mean > 1.0 else ""
-        print(f"  {sc['label']:<30} {hosp_mean:>22.4f}{hosp_flag}  "
-              f"{hotspot_sum:>12,}  {rev_total:>10,}")
+        hosp_flag = "  ⚠️ PICO ACIMA DA CAPACIDADE" if hosp_peak > 1.0 else ""
+        print(f"  {sc['label']:<30} {hosp_mean:>12.3f} {hosp_peak:>11.3f} "
+              f"{hotspot_sum:>14,} {rev_total:>11,}{hosp_flag}")
 
     print()
 

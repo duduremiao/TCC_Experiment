@@ -13,6 +13,7 @@ Uso:
 """
 
 import sys
+import os
 import numpy as np
 
 from src.config import POP_SIZE
@@ -27,7 +28,6 @@ from src.analysis import (
     print_beta_comparison_summary
 )
 from src.decision_criteria import print_decision_summary
-from src.validate_real_data import compare_with_real_data
 from src.sensitivity_analysis import (
     run_sensitivity_analysis,
     plot_sensitivity_results,
@@ -45,91 +45,71 @@ from src.contrafactual_scenarios import (
     plot_contrafactual_comparison,
     print_contrafactual_summary
 )
-from src.calibration import EpidemiologicalCalibration
 from src.spatial_layer import UrbanGeography
 from src.adaptive_policy import PolicyComparison
-from src.robustness_analysis import RobustnessTest
+from src.robustness_covasim import run_robustness
+from src.config import BETA_HIGH
+import src.config as cfg
+import json, os
 
 
 # =========================================================
 # CONSTANTES
 # =========================================================
 
-N_RUNS = 20         # 20 para TCC final; reduzir para 5 apenas em testes rápidos
+N_RUNS = int(os.environ.get("GEDRI_N_RUNS", 20))  # 20 para resultados finais
 POP_SL = 217409     # População de São Leopoldo/RS (IBGE)
-DATA_PATH = 'data/sao_leopoldo_covid.csv'
+DATA_PATH = 'data/sao_leopoldo_covid_real.csv'
 
 
 # =========================================================
 # FUNÇÕES AUXILIARES
 # =========================================================
 
-def _calibrate_with_real_data():
+def _describe_real_data():
     """
-    Executa calibração com dados reais do Brasil.io.
+    Série real de São Leopoldo/RS (wcota/covid19br), só para contexto.
 
-    Tenta baixar e preparar dados de São Leopoldo/RS.
-    Em caso de falha, usa dados sintéticos e avisa o usuário.
-
-    Retorna:
-    --------
-    float : beta calibrado para passar ao Covasim
+    A versão anterior calibrava β com um SEIR determinístico sobre um arquivo
+    que, na prática, era o fallback SINTÉTICO de prepare_data.py (o download
+    nunca tinha funcionado). Além disso, o β do SEIR (taxa diária por população)
+    não é a mesma grandeza que o β do Covasim (probabilidade por contato).
+    Com a série real, nenhum β constante do Covasim reproduz a curva do
+    município, e o melhor ajuste fica ABAIXO do padrão (≈0.005–0.007).
+    Por isso β = 0.038665 é mantido apenas como cenário de alta transmissão.
     """
-
-    import os
-
-    # Passo 1: Preparar dataset (baixa se não existir)
+    import pandas as pd
     if not os.path.exists(DATA_PATH):
-        print("\n  Dataset não encontrado. Baixando do Brasil.io...")
-        try:
-            from prepare_data import download_and_prepare
-            download_and_prepare(output_path=DATA_PATH)
-        except Exception as e:
-            print(f"  ERRO no download: {e}")
-            print("  Prosseguindo com dados sintéticos.")
-
-    # Passo 2: Calibrar
-    data_csv = DATA_PATH if os.path.exists(DATA_PATH) else None
-
-    calibrator = EpidemiologicalCalibration(
-        real_data_csv=data_csv,
-        train_end_day=250,
-        test_start_day=251,
-        pop_size=POP_SL
-    )
-
-    result = calibrator.calibrate(
-        initial_params=[0.016, 5.1, 10.0],
-        method='Nelder-Mead'
-    )
-
-    # Passo 3: Validar
-    val_metrics = calibrator.validate_on_holdout()
-
-    # Passo 4: Salvar gráfico
-    calibrator.plot_calibration_results()
-
-    beta = calibrator.get_covasim_beta()
-
-    print(f"\n  Beta calibrado: {beta:.6f}")
-    print(f"  Correlação holdout: {val_metrics['correlation']:.3f}")
-    print(f"  MAE holdout: {val_metrics['mae']:,.1f} casos")
-
-    if not result['success']:
-        print("\n  AVISO: Otimizador não convergiu totalmente.")
-        print("  Considere aumentar maxiter em calibration.py.")
-
-    return beta
+        from prepare_data import download_and_prepare
+        download_and_prepare(output_path=DATA_PATH)
+    df = pd.read_csv(DATA_PATH)
+    peak = df.loc[df['daily_cases'].idxmax()]
+    print(f"  Série real: {df['date'].iloc[0]} → {df['date'].iloc[-1]} | "
+          f"{df['cumulative_cases'].iloc[-1]:,} casos | "
+          f"{df['cumulative_deaths'].iloc[-1]:,} óbitos | "
+          f"pico {int(peak['daily_cases'])} em {peak['date']}")
 
 
-def _print_beta_info(beta_calibrated):
-    """Imprime informação sobre o beta em uso."""
-    print("\n" + "="*70)
-    if beta_calibrated is not None:
-        print(f"  BETA EM USO: {beta_calibrated:.6f} (calibrado — São Leopoldo/RS)")
-    else:
-        print(f"  BETA EM USO: 0.016 (padrão Covasim)")
-    print("="*70 + "\n")
+def _run_quarantine_duration_sensitivity(zone_assignment, durations=(7, 10, 14),
+                                         n_runs=N_RUNS):
+    """Sensibilidade à duração da quarentena individual (β padrão)."""
+    print("\n[5] SENSIBILIDADE À DURAÇÃO DA QUARENTENA...\n")
+    rows = []
+    original = cfg.QUARANTINE_DAYS
+    for d in durations:
+        cfg.QUARANTINE_DAYS = d
+        res = run_monte_carlo('risk_targeted', f'Gêmeo Digital ({d} d)',
+                              n_runs=n_runs, zone_assignment=zone_assignment)
+        rows.append(dict(days=d, infections=res['mean_inf_total'],
+                         infections_std=res['std_inf_total'],
+                         pdr=res['mean_pdr_total'], pdr_std=res['std_pdr_total'],
+                         hospital_peak=res['mean_hospital_peak']))
+    cfg.QUARANTINE_DAYS = original
+    import pandas as pd
+    df = pd.DataFrame(rows)
+    df.to_csv('output/quarantine_duration_sensitivity.csv', index=False)
+    print(df.to_string(index=False))
+    return df
 
 
 def _run_beta_sweep(zone_assignment, output_dir='output'):
@@ -154,8 +134,8 @@ def _run_beta_sweep(zone_assignment, output_dir='output'):
     os.makedirs(output_dir, exist_ok=True)
 
     BETA_PADRAO    = 0.016
-    BETA_CALIBRADO = 0.039
-    betas = [0.016, 0.020, 0.025, 0.030, 0.035, 0.039]
+    BETA_CALIBRADO = BETA_HIGH
+    betas = [0.016, 0.020, 0.025, 0.030, 0.035, BETA_HIGH]
 
     policies = [
         ('no_action',       'Sem Controle'),
@@ -177,7 +157,7 @@ def _run_beta_sweep(zone_assignment, output_dir='output'):
         for policy_name, label in policies:
             res = run_monte_carlo(
                 policy_name, label,
-                n_runs=10,
+                n_runs=N_RUNS,
                 beta_calibrated=beta,
                 zone_assignment=zone_assignment
             )
@@ -189,6 +169,7 @@ def _run_beta_sweep(zone_assignment, output_dir='output'):
                 'policy':           label,
                 'mean_infections':  res['mean_inf_total'],
                 'mean_pdr':         res['mean_pdr_total'],
+                'mean_hospital_peak': res['mean_hospital_peak'],
             })
 
     # Salvar CSV
@@ -232,9 +213,9 @@ def _run_beta_sweep(zone_assignment, output_dir='output'):
         ax.axvline(x=BETA_PADRAO, color='gray', linestyle='--', linewidth=1.5,
                    label=f'β padrão Covasim ({BETA_PADRAO})')
         ax.axvline(x=BETA_CALIBRADO, color='darkred', linestyle='--', linewidth=1.5,
-                   label=f'β São Leopoldo/RS ({BETA_CALIBRADO})')
+                   label=f'High-transmission scenario ({BETA_CALIBRADO:.3f})')
         ax.axvspan(BETA_PADRAO, BETA_CALIBRADO, alpha=0.07, color='orange',
-                   label='Regime de transmissão acelerada')
+                   label='β range tested')
         ax.set_xlabel('Taxa de transmissão (β)', fontweight='bold', fontsize=11)
         ax.grid(True, alpha=0.3)
         ax.legend(fontsize=9)
@@ -267,17 +248,11 @@ def main():
     # =========================================================
     # CALIBRAÇÃO COM DADOS REAIS
     # =========================================================
-    print("\n[PRÉ-PROCESSAMENTO] Calibração com dados reais...\n")
-    beta_calibrated = None
-
-    try:
-        beta_calibrated = _calibrate_with_real_data()
-        print(f"\n  Calibração concluída. Beta = {beta_calibrated:.6f}")
-    except Exception as e:
-        print(f"\n  Erro na calibração: {e}")
-        print("  Prosseguindo com beta padrão do Covasim.")
-
-    _print_beta_info(beta_calibrated)
+    print("\n[PRÉ-PROCESSAMENTO] Série real de São Leopoldo/RS (contexto)...\n")
+    os.makedirs('output', exist_ok=True)
+    _describe_real_data()
+    beta_calibrated = BETA_HIGH   # cenário de alta transmissão, NÃO calibrado
+    summary = {}
 
     # =========================================================
     # CENÁRIOS BASE
@@ -286,8 +261,11 @@ def main():
 
     # Criar distribuição urbana UMA vez — compartilhada entre todas as políticas
     # Zona 0 (centro): 40% | Zonas 1-4 (periferia): 15% cada
+    np.random.seed(42)   # distribuição urbana reprodutível
     _geography = UrbanGeography(n_zones=5, pop_size=POP_SIZE)
     zone_assignment = _geography.assign_people_to_zones(POP_SIZE)
+    import src.simulation as _simmod
+    _simmod._DEFAULT_ZONES = np.asarray(zone_assignment)   # mesma cidade em todos os blocos
     print(f"  Distribuição urbana: Centro={_geography.population_distribution[0]*100:.0f}% | "
           f"Periferia={_geography.population_distribution[1]*100:.0f}% cada zona\n")
 
@@ -308,13 +286,22 @@ def main():
 
     save_and_plot(scenarios_default,
                   filename='00_dashboard_beta_padrao.png')
+    summary['beta_default'] = {sc['label']: dict(
+        infections=sc['mean_inf_total'], infections_std=sc['std_inf_total'],
+        pdr=sc['mean_pdr_total'], pdr_std=sc['std_pdr_total'],
+        mobility=sc['mean_mobility_total'] if 'mean_mobility_total' in sc else None,
+        hospital_mean=float(np.mean(sc['hospital_occupancy'])),
+        hospital_peak=sc['mean_hospital_peak'],
+        data_cloud=sc.get('mean_data_cloud'), data_edge=sc.get('mean_data_edge'),
+        reversals=float(sc['policy_reversals'][-1]))
+        for sc in scenarios_default}
     print_summary_insights(scenarios_default)
     print_summary_table(scenarios_default)
     print_decision_summary(scenarios_default)
 
     # --- 1b. Beta calibrado — ancoragem em São Leopoldo/RS ---
     if beta_calibrated is not None:
-        print(f"\n  1b. Beta calibrado (β = {beta_calibrated:.6f}) — São Leopoldo/RS\n")
+        print(f"\n  1b. Cenário de alta transmissão (β = {beta_calibrated:.6f})\n")
         scenarios_calibrated = []
         for policy, label in [
             ('no_action',      'Sem Controle'),
@@ -329,7 +316,13 @@ def main():
             ))
 
         save_and_plot(scenarios_calibrated,
-                      filename='00_dashboard_beta_calibrado.png')
+                      filename='00_dashboard_beta_alto.png')
+        summary['beta_high'] = {sc['label']: dict(
+            infections=sc['mean_inf_total'], infections_std=sc['std_inf_total'],
+            pdr=sc['mean_pdr_total'], pdr_std=sc['std_pdr_total'],
+            hospital_mean=float(np.mean(sc['hospital_occupancy'])),
+            hospital_peak=sc['mean_hospital_peak'])
+            for sc in scenarios_calibrated}
         print_summary_insights(scenarios_calibrated)
         print_summary_table(scenarios_calibrated)
 
@@ -344,10 +337,8 @@ def main():
         )
 
         _run_beta_sweep(zone_assignment)
-        compare_with_real_data(scenarios_calibrated, csv_path=DATA_PATH)
     else:
         scenarios_calibrated = None
-        compare_with_real_data(scenarios_default, csv_path=DATA_PATH)
 
     # Referência principal para as análises seguintes: beta padrão
     # (garante que H1/H2/H3 são avaliadas em condições controladas)
@@ -438,7 +429,8 @@ def main():
 
     print("\n  4b. Política Adaptativa Temporal\n")
 
-    policy_comp = PolicyComparison(n_days=365, pop_size=10000, beta_calibrated=beta_calibrated)
+    # SEIR agregado (qualitativo); usa β padrão
+    policy_comp = PolicyComparison(n_days=365, pop_size=10000, beta_calibrated=None)
     results_adaptive = policy_comp.compare_all_policies()
     policy_comp.print_comparison_summary(results_adaptive)
     policy_comp.plot_comparison(results_adaptive)
@@ -446,14 +438,19 @@ def main():
 
     print("\n  4c. Análise de Robustez e Justiça\n")
 
-    robustness_tester = RobustnessTest(n_zones=5, pop_size=10000)
-    df_robustness = robustness_tester.run_robustness_sweep(
-        noise_levels=[0.0, 50, 100, 150, 200]
-    )
-    robustness_tester.print_robustness_summary(df_robustness)
-    robustness_tester.plot_robustness_results(df_robustness)
-    df_robustness.to_csv('output/robustness_noise_analysis.csv', index=False)
-    print("     ✅ 10_robustness_fairness_analysis.png")
+    df_rob, rob_summary = run_robustness(noise_levels=[0, 50, 100, 150, 200],
+                                         n_runs=N_RUNS)
+    df_rob.to_csv('output/robustness_covasim_runs.csv', index=False)
+    rob_summary.to_csv('output/robustness_covasim_summary.csv')
+    print(rob_summary.round(4).to_string())
+    summary['robustness'] = {int(k): {c: float(v) for c, v in
+                             df_rob[df_rob.noise == k].mean().items()}
+                             for k in df_rob.noise.unique()}
+
+    df_qd = _run_quarantine_duration_sensitivity(zone_assignment)
+    summary['quarantine_duration'] = df_qd.to_dict(orient='records')
+    with open('output/summary.json', 'w') as f:
+        json.dump(summary, f, indent=2, default=float)
 
     # =========================================================
     # RESUMO FINAL
@@ -464,9 +461,7 @@ def main():
 
     print(f"\n  Beta padrão  (H1/H2/H3): 0.016  → 00_dashboard_beta_padrao.png")
     if beta_calibrated is not None:
-        print(f"  Beta calibrado (São Leopoldo): {beta_calibrated:.6f} → 00_dashboard_beta_calibrado.png")
-        print(f"  Comparação lado a lado       → 12_comparacao_beta_padrao_vs_calibrado.png")
-        print(f"  Fator subnotificação: 7x (aplicado nos dados reais)")
+        print(f"  Cenário alta transmissão: {beta_calibrated:.6f} → 00_dashboard_beta_alto.png")
 
     print(f"  Rodadas Monte Carlo por política: {N_RUNS}")
     print(f"  Populações simuladas: {10000:,} agentes")

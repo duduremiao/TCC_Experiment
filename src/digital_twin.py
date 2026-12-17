@@ -104,8 +104,9 @@ class EdgeSensor:
 class DigitalTwinPolicy(cv.Intervention):
     def __init__(self, policy_type, risk_threshold=0.7, capacity_limit=0.01,
                  seasonality_factor=1.0, adherence_rate=1.0, response_delay_days=0,
-                 zone_assignment=None):
+                 zone_assignment=None, reported_zone_assignment=None):
         super().__init__()
+        self.reported_zone_assignment = reported_zone_assignment
         self.policy_type = policy_type
         self.risk_threshold = risk_threshold
         self.capacity_limit = capacity_limit
@@ -144,135 +145,98 @@ class DigitalTwinPolicy(cv.Intervention):
         self.n_people = len(sim.people)
         self.sensor = EdgeSensor(
             self.n_people,
-            zone_assignment=self.zone_assignment   # passa distribuição urbana
+            zone_assignment=self.zone_assignment   # zona verdadeira de cada agente
         )
+        # Zona reportada pelo GPS (pode conter erro); usada pela borda e pela nuvem
+        self.reported_zone = (self.reported_zone_assignment
+                              if self.reported_zone_assignment is not None
+                              else self.sensor.person_zone)
+        self.quarantine_until = np.full(self.n_people, -1)
+        self.prev_high_risk = np.zeros(self.n_people, dtype=bool)
+        self.lockdown_on = False
+        self.lockdown_until = -1
+        self.history['n_quarantined'] = []
+        self.quarantine_days_per_agent = np.zeros(self.n_people)
 
     def apply(self, sim):
-        # ← NOVO (Nível 2): Aplicar atrasos de resposta
-        if sim.t < self.response_delay_days:
-            # Não aplica nenhuma política durante o delay
+        from src.config import (BASELINE_MOBILITY, MOBILITY_ISOLATION,
+                                QUARANTINE_DAYS, HOTSPOT_THRESHOLD,
+                                HOSPITALIZATION_RATE, HOSPITAL_CAPACITY_RATE)
+        t = sim.t
+        if t < self.response_delay_days:
             return
-        
-        # 1. Cloud Intelligence: Identificar Hotspots
+
+        # 1. Cloud Intelligence: hotspots a partir dos agentes de ALTO RISCO
+        #    reportados pela borda no dia anterior (não usa o estado real de infecção)
         hotspot_zones = []
         if self.policy_type == 'risk_targeted':
-            zones = self.sensor.person_zone
-            infected = sim.people.infectious
-            
-            for z in range(5): # 5 Zonas
-                mask = (zones == z) & infected
-                count = np.count_nonzero(mask)
-                total_in_zone = np.count_nonzero(zones == z)
-                
-                # Se > 2% da zona infectada, vira hotspot
-                if total_in_zone > 0 and (count / total_in_zone) > 0.02:
+            for z in range(5):
+                in_zone = self.reported_zone == z
+                if in_zone.any() and self.prev_high_risk[in_zone].mean() > HOTSPOT_THRESHOLD:
                     hotspot_zones.append(z)
-        
-        # 2. Edge Computing
+
+        # 2. Edge Computing: score de risco (zona reportada pelo GPS)
+        true_zone = self.sensor.person_zone
+        self.sensor.person_zone = self.reported_zone
         risk_scores = self.sensor.measure_signals(sim, hotspot_zones=hotspot_zones)
-        
-        # ← NOVO: Aplicar adesão (some pessoas não aderem à quarentena)
+        self.sensor.person_zone = true_zone
+
         if self.adherence_rate < 1.0:
             non_adherent = np.random.random(len(risk_scores)) > self.adherence_rate
-            risk_scores[non_adherent] *= 0.5  # Reduz risco de quem não adere
-        
-        # Métricas de Privacidade (agora depende da política)
+            risk_scores[non_adherent] *= 0.5
+
         vol = self.sensor.calculate_data_volume(
-            self.n_people, 
-            policy_type=self.policy_type,
-            hotspot_zones=hotspot_zones
-        )
+            self.n_people, policy_type=self.policy_type, hotspot_zones=hotspot_zones)
         self.data_sent_cloud += vol['cloud_bytes']
         self.data_sent_edge += vol['edge_bytes']
-        
-        # 3. Decisão da Política
-        new_quarantine = np.zeros(self.n_people, dtype=bool)
-        
+
+        # 3. Decisão (com duração finita)
+        q = sim.people.quarantined
         if self.policy_type == 'lockdown_global':
-            symptomatic_share = np.count_nonzero(sim.people.symptomatic) / self.n_people
-            
-            # ← NOVO: Aplicar seasonality ao threshold
-            adjusted_threshold = self.capacity_limit / self.seasonality_factor
-            
-            if symptomatic_share > adjusted_threshold:
-                new_quarantine[:] = True 
-        
+            share = np.count_nonzero(sim.people.symptomatic) / self.n_people
+            if share > self.capacity_limit / self.seasonality_factor:
+                self.lockdown_until = t + QUARANTINE_DAYS   # mínimo de 14 dias, renovado
+            active = self.lockdown_until > t   # liberado 14 dias após o último dia acima do gatilho
+            if active != self.lockdown_on:
+                self.reversal_count += 1
+            self.lockdown_on = active
+            q[:] = active
         elif self.policy_type == 'risk_targeted':
-            high_risk_mask = risk_scores > self.risk_threshold
-            new_quarantine[high_risk_mask] = True
-            
-        # Aplicação
-        to_quarantine = np.where(new_quarantine)[0]
-        sim.people.quarantined[to_quarantine] = True
-        
-        # ← NOVO: Detectar reversão de política (lockdown ON/OFF alternando)
-        current_lockdown_state = np.any(new_quarantine)
-        if current_lockdown_state != self.last_lockdown_state:
-            self.reversal_count += 1
-        self.last_lockdown_state = current_lockdown_state
-        
+            high = risk_scores > self.risk_threshold
+            self.prev_high_risk = high
+            self.quarantine_until[high] = t + QUARANTINE_DAYS   # renova enquanto em risco
+            q[:] = self.quarantine_until > t
+            state = bool(high.any())
+            if state != self.last_lockdown_state:
+                self.reversal_count += 1
+            self.last_lockdown_state = state
+
         # --- COLETA DE DADOS ---
-        # 1. PDR
-        daily_pdr = np.sum(sim.people.quarantined)
-        self.pdr_accumulated += daily_pdr
-        self.history['pdr'].append(daily_pdr)
-        
-        # 2. Mobilidade (com ajuste sazonal)
-        n_isolated = np.sum(sim.people.quarantined)
-        n_restricted_region = 0
-        
-        from src.config import BASELINE_MOBILITY, MOBILITY_ISOLATION, MOBILITY_REGIONAL_RESTRICTION
-        
-        mobility_loss_isolation = (n_isolated / len(sim.people)) * (BASELINE_MOBILITY - MOBILITY_ISOLATION)
-        mobility_loss_regional = (n_restricted_region / len(sim.people)) * (BASELINE_MOBILITY - MOBILITY_REGIONAL_RESTRICTION)
-        
-        # ← NOVO: Sazonalidade diminui baseline (inverno = mais pessoas em casa)
-        baseline_adjusted = BASELINE_MOBILITY * self.seasonality_factor
-        daily_mobility = baseline_adjusted - mobility_loss_isolation - mobility_loss_regional
-        # Mobilidade é uma proxy de qualidade de vida e não deve ser negativa
-        daily_mobility = max(0.0, daily_mobility)
-        
-        self.mobility_accumulated += daily_mobility
-        self.history['mobility'].append(daily_mobility)
-        
-        # 3. Dados Espaciais
-        current_zones_data = []
-        zones = self.sensor.person_zone
+        n_isolated = int(np.count_nonzero(q))
+        self.quarantine_days_per_agent += q
+        self.pdr_accumulated += n_isolated
+        self.history['pdr'].append(n_isolated)
+        self.history['n_quarantined'].append(n_isolated)
+
+        mob = BASELINE_MOBILITY * self.seasonality_factor \
+            - (n_isolated / self.n_people) * (BASELINE_MOBILITY - MOBILITY_ISOLATION)
+        mob = max(0.0, mob)
+        self.mobility_accumulated += mob
+        self.history['mobility'].append(mob)
+
         infected = sim.people.infectious
-        
-        for z in range(5):
-            count = np.count_nonzero((zones == z) & infected)
-            current_zones_data.append(count)
-            
-        self.history['zones_infectious'].append(current_zones_data)
-        
-        # ← NOVO (Nível 2): Métricas Hospitalares
-        # Taxa de hospitalização: 5% dos infectados ativos necessitam de leito.
-        # Referência: Ferguson et al. 2020 (Imperial College); Kerr et al. 2021 (Covasim paper).
-        HOSPITALIZATION_RATE = 0.05
+        zones_data = [int(np.count_nonzero((true_zone == z) & infected)) for z in range(5)]
+        self.history['zones_infectious'].append(zones_data)
 
-        # Capacidade hospitalar: 2% da população simulada (~4-6 leitos/1.000 hab.),
-        # consistente com densidade do SUS em municípios gaúchos de médio porte
-        # (CNES/DataSUS). Threshold de 1% assumia implicitamente 100% de hospitalização
-        # — epidemiologicamente incorreto.
-        HOSPITAL_CAPACITY_RATE = 0.005
+        # Ocupação hospitalar (sem teto)
+        capacity = self.n_people * HOSPITAL_CAPACITY_RATE
+        occ = np.count_nonzero(infected) * HOSPITALIZATION_RATE / capacity
+        self.history['hospital_occupancy'].append(float(occ))
 
-        hospital_capacity = self.n_people * HOSPITAL_CAPACITY_RATE
-        current_infectious = np.count_nonzero(infected)
-        hospitalized = current_infectious * HOSPITALIZATION_RATE
-        hospital_occupancy = min(hospitalized / hospital_capacity, 2.0)  # cap 200%
-        self.history['hospital_occupancy'].append(hospital_occupancy)
-        
-        # ← NOVO: Dias em Hotspot Crítico (>5% infectados em uma zona)
-        days_in_critical = 0
+        crit = 0
         for z in range(5):
-            total_in_zone = np.count_nonzero(zones == z)
-            if total_in_zone > 0:
-                inf_rate = current_zones_data[z] / total_in_zone
-                if inf_rate > 0.05:
-                    days_in_critical += 1
-        self.history['days_in_hotspot_critical'].append(days_in_critical)
-        
-        # ← NOVO: Rastrear reversões
+            tot = np.count_nonzero(true_zone == z)
+            if tot and zones_data[z] / tot > 0.05:
+                crit += 1
+        self.history['days_in_hotspot_critical'].append(crit)
         self.history['policy_reversals'].append(self.reversal_count)
-        

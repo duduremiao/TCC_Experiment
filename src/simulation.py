@@ -11,6 +11,17 @@ import numpy as np
 from src.config import SEED, POP_SIZE, DURATION
 from src.digital_twin import DigitalTwinPolicy
 
+_DEFAULT_ZONES = None
+
+def default_zone_assignment():
+    """Distribuição urbana padrão (40% centro, 15% em cada periferia), fixa entre rodadas."""
+    global _DEFAULT_ZONES
+    if _DEFAULT_ZONES is None:
+        rng = np.random.default_rng(SEED)
+        probs = [0.40, 0.15, 0.15, 0.15, 0.15]
+        _DEFAULT_ZONES = rng.choice(5, size=POP_SIZE, p=probs)
+    return _DEFAULT_ZONES
+
 
 def run_scenario(
     policy_name,
@@ -22,7 +33,8 @@ def run_scenario(
     adherence_rate=None,
     response_delay_days=None,
     beta_calibrated=None,
-    zone_assignment=None        # ← distribuição urbana realista (UrbanGeography)
+    zone_assignment=None,       # ← distribuição urbana realista (UrbanGeography)
+    reported_zone_assignment=None  # zonas reportadas com erro de GPS (análise de robustez)
 ):
     """
     Executa um cenário único de simulação com Covasim.
@@ -84,6 +96,8 @@ def run_scenario(
         adherence_rate = 1.0
     if response_delay_days is None:
         response_delay_days = 0
+    if zone_assignment is None:
+        zone_assignment = default_zone_assignment()
 
     # ===== PARÂMETROS DO COVASIM =====
     sim_params = dict(
@@ -108,7 +122,8 @@ def run_scenario(
         seasonality_factor=seasonality_factor,
         adherence_rate=adherence_rate,
         response_delay_days=response_delay_days,
-        zone_assignment=zone_assignment    # ← passa distribuição urbana
+        zone_assignment=zone_assignment,    # ← passa distribuição urbana
+        reported_zone_assignment=reported_zone_assignment
     )
     sim.update_pars(interventions=policy_config)
 
@@ -134,6 +149,11 @@ def run_scenario(
             if policy_run.history['policy_reversals'] else 0
         ),
         'policy_reversals_ts': policy_run.history['policy_reversals'],
+        'hospital_peak': float(np.max(policy_run.history['hospital_occupancy'])),
+        'zone': np.asarray(zone_assignment),
+        'quarantine_days_per_agent': policy_run.quarantine_days_per_agent,
+        'ever_infected': ~np.isnan(sim.people.date_exposed),
+        'dead': sim.people.dead.copy(),
         # Metadado: informa se simulação usou beta calibrado
         'beta_used': sim_params.get('beta', 0.016),
         'beta_calibrated': beta_calibrated is not None,
@@ -196,6 +216,7 @@ def run_monte_carlo(
     total_mobility   = []
     data_edge        = []
     data_cloud       = []
+    hosp_peaks       = []
     days             = None
     last_zone_history = None
 
@@ -221,6 +242,7 @@ def run_monte_carlo(
         total_mobility.append(res['mobility_total'])
         data_edge.append(res['data_edge'])
         data_cloud.append(res['data_cloud'])
+        hosp_peaks.append(res['hospital_peak'])
         days = res['days']
         last_zone_history = res['zone_history']
 
@@ -232,6 +254,10 @@ def run_monte_carlo(
         'mean_pdr_ts': np.mean(all_pdr_ts, axis=0),
         'mean_mobility_ts': np.mean(all_mobility_ts, axis=0),
         'mean_inf_total': np.mean(total_inf),
+        'std_inf_total': np.std(total_inf),
+        'std_pdr_total': np.std(total_pdr),
+        'mean_hospital_peak': np.mean(hosp_peaks),
+        'std_hospital_peak': np.std(hosp_peaks),
         'mean_pdr_total': np.mean(total_pdr),
         'mean_mobility_total': np.mean(total_mobility),
         'mean_data_edge': np.mean(data_edge),

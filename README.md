@@ -474,3 +474,14 @@ CSVs principais:
 - `contrafactual_*.csv`
 - `robustness_noise_analysis.csv`
 
+
+## Correções para a versão do artigo (dez/2026)
+
+Mudanças em relação ao código que gerou os resultados do TCC:
+
+1. **Quarentena com duração finita.** Antes, `sim.people.quarantined` era ligado e nunca desligado: quem entrava em quarentena ficava isolado até o fim da simulação, e o lockdown nunca era liberado. Agora a quarentena individual dura `QUARANTINE_DAYS` (14) e é renovada enquanto o score de risco continuar acima do limiar; o lockdown, com a mesma regra, dura no mínimo `QUARANTINE_DAYS` e é liberado 14 dias depois do último dia acima do gatilho.
+2. **Hotspot pelos sinais da borda.** A nuvem marcava hotspot pela fração de agentes *infectantes* (estado interno do Covasim, que um sistema real não observa). Agora usa a fração de agentes de alto risco reportada pela borda no dia anterior.
+3. **Ocupação hospitalar sem teto e com pico.** O índice era truncado em 2.0 e só a média anual era reportada. Agora o índice não tem teto e o pico (média entre rodadas do pico de cada rodada) é reportado junto com a média.
+4. **Sem calibração com dados sintéticos.** `data/sao_leopoldo_covid.csv` era a saída do fallback sintético de `prepare_data.py` (o download do Brasil.io falhou). O β = 0.038665 obtido daí é mantido só como *cenário de alta transmissão*. A série real (wcota/covid19br, IBGE 4318705, 2020-03-21 a 2021-03-20) está em `data/sao_leopoldo_covid_real.csv` e é usada só como contexto. `prepare_data.py` agora falha com erro em vez de gerar dados sintéticos.
+5. **Robustez a GPS sobre o Covasim.** `src/robustness_covasim.py` roda a política completa com zonas reportadas com erro (antes era um modelo de brinquedo fora do Covasim, e a regra de erro saturava em 30 m).
+6. **Sensibilidade à duração da quarentena** (7, 10 e 14 dias) e testes em `tests/`.
