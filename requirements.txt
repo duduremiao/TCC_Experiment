@@ -1,5 +1,7 @@
-covasim
-numpy
-pandas
+# Versões usadas para gerar os resultados do artigo (Python 3.11)
+covasim==3.1.6
+sciris==3.7.0
+numpy==1.26.4
+pandas==2.1.4
 matplotlib
 scipy

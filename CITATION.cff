@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "GEDRI: simulation of risk-targeted quarantine from edge-processed wearable and location signals"
+type: software
+authors:
+  - family-names: "Remião"
+    given-names: "Eduardo"
+    orcid: "https://orcid.org/0009-0004-3636-7055"
+repository-code: "https://github.com/duduremiao/TCC_Experiment"
+license: MIT
+version: "1.0.0"
+keywords:
+  - agent-based simulation
+  - targeted quarantine
+  - edge computing
+  - Covasim
+  - COVID-19
