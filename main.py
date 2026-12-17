@@ -2,7 +2,8 @@
 main.py — Ponto de Entrada Principal
 
 Executa o pipeline completo:
-    1. Ajuste exploratório de β (série sintética; ver data/README.md) → cenário de alta transmissão
+    1. Ajuste exploratório de β a partir de data/sao_leopoldo_covid.csv (o arquivo versionado
+       é a série sintética de fallback; ver data/README.md) → usado como cenário de alta transmissão
     2. Simulações Monte Carlo das 3 políticas
     3. Análise de sensibilidade
     4. Otimização multiobjetivo + contrafactuais
