@@ -29,7 +29,7 @@ Este documento define as hipóteses, simplificações e limites do modelo de sim
 
 | Parâmetro | Valor | Intervalo | Fonte |
 |-----------|-------|-----------|-------|
-| β (beta) | 0.0160 | [0.010, 0.025] | Erica Cares papers |
+| β (beta) | 0.0160 | [0.010, 0.025] | Kerr et al. 2021 (Covasim) |
 | σ (sigma) | 1/5.1 | [1/3, 1/7] | Período latência médio |
 | γ (gamma) | 1/10 | [1/7, 1/14] | Período infeccioso médio |
 | θ (theta) | 0.2 | — | Proporção assintomáticos |
@@ -188,7 +188,7 @@ ocupacao(t)       = min(ocupacao(t), 2.0)   # cap 200%
 | Parâmetro | Valor | Justificativa |
 |-----------|-------|---------------|
 | `HOSPITALIZATION_RATE` | **0.05** (5%) | Proporção de infectados que necessitam de leito hospitalar no COVID-19. Fonte: Ferguson et al. 2020 (Imperial College Report 9); Kerr et al. 2021 (Covasim paper). |
-| `HOSPITAL_CAPACITY_RATE` | **0.02** (2%) | ~4–6 leitos por 1.000 habitantes, consistente com a densidade do SUS em municípios gaúchos de médio porte (CNES/DataSUS). |
+| `HOSPITAL_CAPACITY_RATE` | **0.005** (0,5%) | 5 leitos por 1.000 habitantes, cenário de alta disponibilidade acima dos 2,71 leitos/1.000 do RS em dez/2023 (Atlas Socioeconômico RS). |
 
 ### Valores esperados após ajuste
 
@@ -200,7 +200,7 @@ ocupacao(t)       = min(ocupacao(t), 2.0)   # cap 200%
 
 A proporção relativa de ~4× entre Lockdown e Gêmeo Digital reflete o trade-off central do TCC: o Lockdown é 4× mais eficiente na proteção da capacidade hospitalar, mas ao custo de PDR muito superior.
 
-**Nota de implementação:** o threshold anterior de 1% (`HOSPITAL_CAPACITY_RATE = 0.01`) assumia implicitamente que 100% dos infectados precisavam de leito — epidemiologicamente incorreto. O ajuste para 5% de hospitalização sobre 2% de capacidade produz um índice defensável e referenciado.
+**Nota de implementação:** o índice usa 5% de hospitalização sobre capacidade de 0,5% da população (`HOSPITAL_CAPACITY_RATE = 0.005`). O valor é a média do índice ao longo do horizonte, com teto de 2,0 na série diária.
 
 ---
 

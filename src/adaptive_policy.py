@@ -166,7 +166,7 @@ class PolicyComparison:
             Tamanho da população
 
         beta_calibrated : float, optional
-            Beta calibrado com dados reais de São Leopoldo/RS.
+            β do cenário de alta transmissão (opcional).
             Se None, usa 0.016 (padrão Covasim).
             Deve ser o mesmo valor passado para run_monte_carlo().
 
@@ -183,7 +183,7 @@ class PolicyComparison:
         # usa beta calibrado se disponível
         self.beta_base = beta_calibrated if beta_calibrated is not None else 0.016
         self.beta_source = (
-            f"calibrado ({beta_calibrated:.6f})"
+            f"alta transmissão ({beta_calibrated:.6f})"
             if beta_calibrated is not None
             else "padrão Covasim (0.016)"
         )

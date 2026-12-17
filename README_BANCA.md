@@ -97,6 +97,6 @@ A contribuição central é um framework que permite comparar políticas sob mú
 
 ```bash
 python main.py          # base
-python main.py level2   # inclui sensibilidade + otimização + contrafactuais
-python main.py level3   # pipeline completo
+python main.py   # inclui sensibilidade + otimização + contrafactuais
+python main.py   # pipeline completo
 ```

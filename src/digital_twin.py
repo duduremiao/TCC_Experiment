@@ -251,10 +251,9 @@ class DigitalTwinPolicy(cv.Intervention):
         # Referência: Ferguson et al. 2020 (Imperial College); Kerr et al. 2021 (Covasim paper).
         HOSPITALIZATION_RATE = 0.05
 
-        # Capacidade hospitalar: 2% da população simulada (~4-6 leitos/1.000 hab.),
-        # consistente com densidade do SUS em municípios gaúchos de médio porte
-        # (CNES/DataSUS). Threshold de 1% assumia implicitamente 100% de hospitalização
-        # — epidemiologicamente incorreto.
+        # Capacidade hospitalar de referência: 0,5% da população simulada
+        # (5 leitos/1.000 hab.), cenário de alta disponibilidade acima dos
+        # 2,71 leitos/1.000 do RS em dez/2023 (Atlas Socioeconômico RS).
         HOSPITAL_CAPACITY_RATE = 0.005
 
         hospital_capacity = self.n_people * HOSPITAL_CAPACITY_RATE

@@ -53,8 +53,16 @@ Em outras palavras: o projeto busca responder **quando e como uma política inte
 ```text
 .
 ├── main.py
+├── prepare_data.py
 ├── requirements.txt
 ├── README.md
+├── LICENSE
+├── CITATION.cff
+├── results.txt            # log da execução original
+├── data/
+│   ├── README.md
+│   ├── sao_leopoldo_covid.csv       # série sintética usada pelo pipeline
+│   └── sao_leopoldo_covid_real.csv  # série notificada (contexto)
 ├── NIVEL_1_README.md
 ├── NIVEL_2_README.md
 ├── NIVEL_3_README.md
@@ -108,7 +116,7 @@ Gera dashboard/tabela base.
 ### b) Nível 1 (sensibilidade)
 
 ```bash
-python main.py sensitivity
+python main.py
 ```
 
 Inclui tudo do base + varredura de parâmetros.
@@ -116,7 +124,7 @@ Inclui tudo do base + varredura de parâmetros.
 ### c) Nível 2 (otimização + contrafactuais)
 
 ```bash
-python main.py level2
+python main.py
 ```
 
 Inclui base + sensibilidade + otimização + robustez contrafactual + métricas extras.
@@ -124,7 +132,7 @@ Inclui base + sensibilidade + otimização + robustez contrafactual + métricas 
 ### d) Nível 3 (pipeline completo)
 
 ```bash
-python main.py level3
+python main.py
 ```
 
 Inclui níveis 1 e 2 + calibração + camada espacial + política adaptativa + robustez/fairness.

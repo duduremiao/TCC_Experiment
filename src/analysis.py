@@ -513,7 +513,7 @@ def plot_beta_sensitivity_comparison(scenarios_default, scenarios_calibrated,
     """
     Compara resultados das 3 políticas sob dois regimes de transmissão:
       - Beta padrão Covasim (β = 0.016): valida H1/H2/H3 em condições normais
-      - Beta calibrado São Leopoldo/RS: mostra limite de aplicabilidade do modelo
+      - Cenário de alta transmissão: mostra limite de aplicabilidade do modelo
 
     Salva: output/12_comparacao_beta_padrao_vs_calibrado.png
     """
@@ -526,12 +526,12 @@ def plot_beta_sensitivity_comparison(scenarios_default, scenarios_calibrated,
 
     beta_cal_str = f'{beta_calibrated:.4f}' if beta_calibrated is not None else 'N/A'
     label_default    = f'β = {beta_default:.4f} (padrão Covasim)'
-    label_calibrated = f'β = {beta_cal_str} (calibrado — São Leopoldo)'
+    label_calibrated = f'β = {beta_cal_str} (alta transmissão)'
 
     fig, axes = plt.subplots(1, 3, figsize=(18, 7))
     fig.suptitle(
         'Sensibilidade ao Parâmetro de Transmissão (β)\n'
-        'β padrão valida H1/H2/H3 | β calibrado revela limite de aplicabilidade',
+        'β padrão valida H1/H2/H3 | β alto revela limite de aplicabilidade',
         fontsize=13, fontweight='bold'
     )
 
@@ -596,7 +596,7 @@ def plot_beta_sensitivity_comparison(scenarios_default, scenarios_calibrated,
         ax.scatter(pdr_cal[i], inf_cal[i],
                    s=350, c=colors[i], marker=markers_calibrated[i],
                    alpha=0.95, edgecolors='black', linewidth=2,
-                   label=f'{sc["label"]} (calibrado)' if i == 0 else '')
+                   label=f'{sc["label"]} (β alto)' if i == 0 else '')
 
     # Liga pontos correspondentes com seta (padrão → calibrado)
     for i in range(len(scenarios_default)):
@@ -607,7 +607,7 @@ def plot_beta_sensitivity_comparison(scenarios_default, scenarios_calibrated,
 
     ax.set_xlabel('PDR (Custo Social)', fontweight='bold')
     ax.set_ylabel('Total de Infecções', fontweight='bold')
-    ax.set_title('Trade-off: padrão (transparente) → calibrado (sólido)', fontweight='bold')
+    ax.set_title('Trade-off: β padrão (transparente) → β alto (sólido)', fontweight='bold')
     ax.grid(True, alpha=0.3)
     ax.xaxis.set_major_formatter(plt.FuncFormatter(
         lambda v, _: f'{v/1e6:.1f}M' if v >= 1e6 else f'{int(v/1000)}k'
@@ -619,7 +619,7 @@ def plot_beta_sensitivity_comparison(scenarios_default, scenarios_calibrated,
     # Texto explicativo
     ax.text(0.03, 0.97,
             'Pontos transparentes = β padrão (H1/H2/H3 validadas)\n'
-            'Pontos sólidos = β calibrado São Leopoldo\n'
+            'Pontos sólidos = β alta transmissão\n'
             'Setas mostram deslocamento com transmissão real',
             transform=ax.transAxes, fontsize=8, va='top',
             bbox=dict(boxstyle='round,pad=0.5', facecolor='lightyellow',
@@ -644,10 +644,10 @@ def print_beta_comparison_summary(scenarios_default, scenarios_calibrated,
     print("  SENSIBILIDADE AO PARÂMETRO DE TRANSMISSÃO (β)")
     print("="*90)
     print(f"  β padrão Covasim : {beta_default}")
-    print(f"  β calibrado (SL) : {beta_cal_str}")
+    print(f"  β alto           : {beta_cal_str}")
     print()
 
-    header = f"  {'Política':<30} {'Inf (padrão)':>14} {'Inf (calibrado)':>16} {'PDR (padrão)':>14} {'PDR (calibrado)':>16}"
+    header = f"  {'Política':<30} {'Inf (padrão)':>14} {'Inf (β alto)':>16} {'PDR (padrão)':>14} {'PDR (β alto)':>16}"
     print(header)
     print("  " + "-" * (len(header) - 2))
 
@@ -661,7 +661,7 @@ def print_beta_comparison_summary(scenarios_default, scenarios_calibrated,
     print()
 
     # Avalia H1 para cada beta
-    for label, scenarios in [('β padrão', scenarios_default), ('β calibrado', scenarios_calibrated)]:
+    for label, scenarios in [('β padrão', scenarios_default), ('β alto', scenarios_calibrated)]:
         if len(scenarios) < 3:
             continue
         lock_pdr = scenarios[1]['mean_pdr_total']
@@ -682,8 +682,8 @@ def print_beta_comparison_summary(scenarios_default, scenarios_calibrated,
     print("  INTERPRETACAO:")
     print("  → Se H1 confirmada com β padrão: modelo funciona conforme projetado em")
     print("    condições de transmissão moderada.")
-    print("  → Se H1 não confirmada com β calibrado: revela limite de aplicabilidade —")
-    print("    São Leopoldo operou em regime de transmissão acelerada onde quarentena")
+    print("  → Se H1 não confirmada com β alto: revela limite de aplicabilidade —")
+    print("    em regime de transmissão acelerada a quarentena")
     print("    direcionada não supera lockdown global no critério de infecções.")
     print("  → Resultado academicamente válido: encontrou a fronteira do modelo.")
     print("="*90 + "\n")
