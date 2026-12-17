@@ -37,7 +37,7 @@ python main.py
 ### 2. Análise de Sensibilidade (Nível 1)
 
 ```bash
-python main.py sensitivity
+python main.py
 ```
 
 **Adicionais:**

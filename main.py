@@ -2,7 +2,8 @@
 main.py — Ponto de Entrada Principal
 
 Executa o pipeline completo:
-    1. Calibração com dados reais de São Leopoldo/RS
+    1. Ajuste exploratório de β a partir de data/sao_leopoldo_covid.csv (o arquivo versionado
+       é a série sintética de fallback; ver data/README.md) → usado como cenário de alta transmissão
     2. Simulações Monte Carlo das 3 políticas
     3. Análise de sensibilidade
     4. Otimização multiobjetivo + contrafactuais
@@ -126,7 +127,7 @@ def _print_beta_info(beta_calibrated):
     """Imprime informação sobre o beta em uso."""
     print("\n" + "="*70)
     if beta_calibrated is not None:
-        print(f"  BETA EM USO: {beta_calibrated:.6f} (calibrado — São Leopoldo/RS)")
+        print(f"  BETA EM USO: {beta_calibrated:.6f} (cenário de alta transmissão)")
     else:
         print(f"  BETA EM USO: 0.016 (padrão Covasim)")
     print("="*70 + "\n")
@@ -136,7 +137,7 @@ def _run_beta_sweep(zone_assignment, output_dir='output'):
     """
     Curva de degradação do Gêmeo Digital por transmissibilidade (β).
 
-    Para cada β entre o padrão (0.016) e o calibrado (0.039), executa as
+    Para cada β entre o padrão (0.016) e o cenário de alta transmissão (0.039), executa as
     3 políticas com n_runs=10 e registra como infecções e PDR evoluem.
 
     Identifica visualmente o β crítico onde o Gêmeo Digital começa a perder
@@ -232,7 +233,7 @@ def _run_beta_sweep(zone_assignment, output_dir='output'):
         ax.axvline(x=BETA_PADRAO, color='gray', linestyle='--', linewidth=1.5,
                    label=f'β padrão Covasim ({BETA_PADRAO})')
         ax.axvline(x=BETA_CALIBRADO, color='darkred', linestyle='--', linewidth=1.5,
-                   label=f'β São Leopoldo/RS ({BETA_CALIBRADO})')
+                   label=f'β alta transmissão ({BETA_CALIBRADO})')
         ax.axvspan(BETA_PADRAO, BETA_CALIBRADO, alpha=0.07, color='orange',
                    label='Regime de transmissão acelerada')
         ax.set_xlabel('Taxa de transmissão (β)', fontweight='bold', fontsize=11)
@@ -312,9 +313,9 @@ def main():
     print_summary_table(scenarios_default)
     print_decision_summary(scenarios_default)
 
-    # --- 1b. Beta calibrado — ancoragem em São Leopoldo/RS ---
+    # --- 1b. Cenário de alta transmissão ---
     if beta_calibrated is not None:
-        print(f"\n  1b. Beta calibrado (β = {beta_calibrated:.6f}) — São Leopoldo/RS\n")
+        print(f"\n  1b. Cenário de alta transmissão (β = {beta_calibrated:.6f})\n")
         scenarios_calibrated = []
         for policy, label in [
             ('no_action',      'Sem Controle'),
@@ -344,10 +345,10 @@ def main():
         )
 
         _run_beta_sweep(zone_assignment)
-        compare_with_real_data(scenarios_calibrated, csv_path=DATA_PATH)
     else:
         scenarios_calibrated = None
-        compare_with_real_data(scenarios_default, csv_path=DATA_PATH)
+    # A comparação com 'dados reais' (compare_with_real_data → 11_simulacao_vs_real.png)
+    # foi desativada: o CSV em data/ é a série sintética de fallback (ver data/README.md).
 
     # Referência principal para as análises seguintes: beta padrão
     # (garante que H1/H2/H3 são avaliadas em condições controladas)
@@ -464,7 +465,7 @@ def main():
 
     print(f"\n  Beta padrão  (H1/H2/H3): 0.016  → 00_dashboard_beta_padrao.png")
     if beta_calibrated is not None:
-        print(f"  Beta calibrado (São Leopoldo): {beta_calibrated:.6f} → 00_dashboard_beta_calibrado.png")
+        print(f"  β alta transmissão: {beta_calibrated:.6f} → 00_dashboard_beta_calibrado.png")
         print(f"  Comparação lado a lado       → 12_comparacao_beta_padrao_vs_calibrado.png")
         print(f"  Fator subnotificação: 7x (aplicado nos dados reais)")
 

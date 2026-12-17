@@ -16,7 +16,7 @@ Nível 3 implementa as técnicas mais avançadas para validação, generalizaç�
 ### Comando Padrão (Nível 3 Completo)
 
 ```bash
-python main.py level3
+python main.py
 ```
 
 Este comando executa:
@@ -34,10 +34,10 @@ Este comando executa:
 python main.py
 
 # Nível 0 + 1 (base + sensibilidade)
-python main.py sensitivity
+python main.py
 
 # Nível 0 + 1 + 2 (base + sensibilidade + otimização)
-python main.py level2
+python main.py
 ```
 
 ---
@@ -130,8 +130,8 @@ geography = UrbanGeography(n_zones=5, pop_size=10000)
 
 # Inspecionar distribuição populacional
 print(geography.population_distribution)
-# Output: [0.40, 0.1375, 0.1375, 0.1375, 0.0275]
-#         Centro=40%, Médios=41%, Periféricos=11%
+# Output: [0.40, 0.15, 0.15, 0.15, 0.15]
+#         Centro=40%, quatro zonas periféricas com 15% cada
 
 # Inspecionar matriz de mobilidade
 print(geography.mobility_matrix)

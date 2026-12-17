@@ -43,14 +43,14 @@ python main.py
 
 ### 2. Nível 1 + Análise de Sensibilidade (Médio - 15-20 min)
 ```bash
-python main.py sensitivity
+python main.py
 ```
 
 **Adicionais:** Gráficos de sensibilidade de parâmetros
 
 ### 3. NÍVEL 2 COMPLETO: Base + Otimização + Contrafactuais (Longo - 30-60 min)
 ```bash
-python main.py level2
+python main.py
 ```
 
 **Adicionais:**
@@ -183,7 +183,7 @@ Inverno (+Transmissão),Sem Controle,11200,0,2800,1.10,...
 4. Redige seção de Metodologia
 
 ### Semana 2-3: Explorar Nível 2
-1. Rodar `python main.py level2` (pode levar até 1h)
+1. Rodar `python main.py` (pode levar até 1h)
 2. Entender gráficos de otimização
 3. Interpretar cenários contrafactuais
 4. Redige seção de Resultados
@@ -202,7 +202,7 @@ Inverno (+Transmissão),Sem Controle,11200,0,2800,1.10,...
 
 ### Otimização muito lenta
 → Reduce `N_RUNS` a 2-3 para testes
-→ Use somente `python main.py level2 risk_targeted` (testar 1 política)
+→ Use somente `python main.py` (testar 1 política)
 
 ### Gráfico 3D não aparece bem no monitor
 → Salvo em PNG mesmo assim (check `output/02_pareto_frontier_3d.png`)
@@ -232,9 +232,9 @@ Inverno (+Transmissão),Sem Controle,11200,0,2800,1.10,...
 | Comando | Time | N_RUNS | Cenários |
 |---------|------|--------|----------|
 | `python main.py` | 2-5 min | 5 | 3 |
-| `python main.py sensitivity` | 20-30 min | 5 | 3 × 4-5 parâmetros |
-| `python main.py level2` | 50-80 min | 5 | 3 + 15 combos + 6×3 contrafactuais |
-| `python main.py level2` (N_RUNS=20) | 3-4 horas | 20 | =" |
+| `python main.py` | 20-30 min | 5 | 3 × 4-5 parâmetros |
+| `python main.py` | 50-80 min | 5 | 3 + 15 combos + 6×3 contrafactuais |
+| `python main.py` (N_RUNS=20) | 3-4 horas | 20 | =" |
 
 ---
 
