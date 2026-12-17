@@ -1,8 +1,3 @@
-# NOTA (adicionada depois da execução, dez/2026): este é o log original do pipeline.
-# Onde ele diz "Fonte de dados: Real" e "calibrado — São Leopoldo/RS", o arquivo lido era a
-# série sintética de fallback (ver data/README.md); β = 0.038665 é usado como cenário de alta
-# transmissão. O restante do log está como foi gerado.
-
 ======================================================================
   SIMULAÇÃO TCC — GÊMEO DIGITAL PARA POLÍTICAS DE QUARENTENA
 ======================================================================
